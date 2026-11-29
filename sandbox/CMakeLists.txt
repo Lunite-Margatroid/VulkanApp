@@ -39,6 +39,12 @@ else()
     message(FATAL_ERROR "Unsupported platform")
 endif()
 
+# 链接cxxopts
+# head-only
+target_include_directories(sandbox
+	PRIVATE
+		"${CXXOPTS_INSTALLED_DIR}/include"
+)
 
 # 设置包含目录
 target_include_directories(sandbox 

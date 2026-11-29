@@ -7,25 +7,47 @@ Repo to Learn vulkan
 
 ## Slang
 
+slang着色器语言编译器
+
 ## VulkanMemoryAllocator
+
+vulkan内存管理库
 
 ## OpenImageIO
 
+图像读写
+
 ## SDL3
+
+ 窗口库
 
 ## glm
 
+图形数学库
+
 ## Freetype
+
+字形库
 
 ## HarfBuzz
 
+字体排版库
+
 ## Lua
+
+lua脚本
 
 ## sol2
 
+lua绑定
+
+## cxxopts
+
+header-only 的 C++ 命令行参数解析库。
+
 # 编译对象
 
-## vkRendrerer
+## vkRenderer
 
 静态库
 
@@ -115,6 +137,7 @@ slang编译器。包装了`slang` lib.
 | HarfBuzz              | `HARFBUZZ_INSTALLED_DIR` |
 | Lua                   | `LUA_INSTALLED_DIR`      |
 | sol2                  | `SOL2_INSTALLED_DIR`     |
+| cxxopts               | `CXXOPTX_INSTALLED_DIR`  |
 
 
 
@@ -218,6 +241,37 @@ script\install_sol2.bat -proxy http://127.0.0.1:7890
 - `vendor/` 已被 `.gitignore` 忽略，下载的源码不会提交到仓库。
 - sol2 依赖 Lua，请先按上文安装 Lua（该脚本只下载 sol2）。
 
+### 安装cxxopts
+
+cxxopts 是 header-only 的 C++ 命令行参数解析库。
+
+在仓库根目录下运行脚本
+
+```bat
+script\install_cxxopts.bat
+```
+
+脚本会从 GitHub 下载 cxxopts 源码（默认 `v3.3.1`）并解压到 `vendor/cxxopts/`，同时把 `cxxopts.hpp` 拷贝到 `vendor/dist/include/`。使用时将 `vendor/dist/include` 加入 include 路径，包含方式为 `#include <cxxopts.hpp>`。
+
+指定版本、覆盖重装：
+
+```bat
+script\install_cxxopts.bat 3.3.1
+script\install_cxxopts.bat 3.3.1 -f
+```
+
+网络受限时可通过本地代理下载（也可用环境变量 `CXXOPTS_PROXY` 设置）：
+
+```bat
+script\install_cxxopts.bat -proxy http://127.0.0.1:7890
+```
+
+注意事项：
+
+- 依赖 `curl` 和 7-Zip。Windows 10 1803+ 自带 `curl`；7-Zip 需自行安装，脚本会在 PATH 和 `C:\Program Files\7-Zip` 中查找 `7z.exe`。
+- `vendor/cxxopts` 已存在时脚本默认拒绝覆盖，需加 `-f` 参数。
+- `vendor/` 已被 `.gitignore` 忽略，下载的源码不会提交到仓库。
+
 ### 安装VulkanSDK
 
 使用LunarG提供的安装包安装VulkanSDK.
@@ -240,6 +294,9 @@ cmake 	-D OIIO_INSTALLED_DIR=%CD%/vendor/dist ^
 		-D SLANG_INSTALLED_DIR=%VULKAN_SDK% ^
 		-D FREETYPE_INSTALLED_DIR=%CD%/vendor/freetype ^
 		-D HARFBUZZ_INSTALLED_DIR=%CD%/vendor/harfbuzz ^
+		-D LUA_INSTALLED_DIR=%CD%/vendor/dist^
+		-D SOL2_INSTALLED_DIR=%CD%/vendor/dist^
+		-D CXXOPTS_INSTALLED_DIR=%CD%/vendor/cxxopts^
 		-S ./ -B ./build -G "Visual Studio 17 2022" -A x64 
 ```
 

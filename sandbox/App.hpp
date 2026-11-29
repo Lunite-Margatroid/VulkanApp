@@ -40,7 +40,7 @@ private:
 	std::unique_ptr<LuaScriptEngine> m_pLua;
 
 public:
-	App();
+	App(int argn, char** argv);
 
 	~App();
 

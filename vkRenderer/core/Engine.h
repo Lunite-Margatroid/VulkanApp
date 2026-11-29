@@ -82,9 +82,11 @@ namespace LT {
 
 		EngineResult AddComponent(NodeID nNodeID, ComponentType eCompType);
 
+		EngineResult GetCameras(std::vector<CameraID>& cameras) const;
 		EngineResult CreateCamera(CameraID& nOutCameraID);
 		EngineResult DeleteCamera(CameraID nCameraID);
 		EngineResult SetCameraPosition(CameraID nCamera, std::array<float, 3> arrPositon);
+		EngineResult SetCameraLookAt(CameraID nCamera, std::array<float, 3> arrLookat);
 		EngineResult SetCameraPositionAndLookAt(CameraID nCamera, std::array<float, 3> arrPositon, std::array<float, 3> arrLookAt);
 
 		EngineResult CreateDisplaySurface(DisplaySurface*& pOutSurface, vk::SurfaceKHR, uint32_t nWidth, uint32_t nHeight, DisplayDeviceFlag nFlag);

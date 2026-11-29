@@ -113,12 +113,13 @@ private:
 	};
 	
 	// 没有所有权
-	LT::Engine* m_pEngine;
+	LT::Engine* m_pEngine = nullptr;
+	LT::CameraID m_nCamera = LT::INVALID_CAMERA_ID;
 	// 没有所有权
 	LuaScriptEngine* m_pLua;
 
 	CmdTree m_cmdTree;
-	
+
 	std::queue<Cmd> m_qCmd;
 	std::mutex m_mtxCmdQueue;
 
@@ -324,4 +325,5 @@ public:
 	bool HasCmd();
 
 	void Echo(std::string_view strEcho);
+	void SetCameraID(LT::CameraID cameraID);
 };

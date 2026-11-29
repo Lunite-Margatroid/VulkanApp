@@ -29,6 +29,13 @@ namespace LT {
 		glm::vec3 GetUpDir()const;
 
 		void OnEvent() override;
+
+		/// <summary>
+		/// 根据渲染缓冲的尺寸修改aspect或正视投影范围
+		/// </summary>
+		/// <param name="nWith"></param>
+		/// <param name="nHeight"></param>
+		virtual void FitScreen(uint32_t nWith, uint32_t nHeight) = 0;
 	};
 
 } // namespace LT

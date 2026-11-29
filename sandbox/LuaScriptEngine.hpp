@@ -28,12 +28,14 @@ private:
 	sol::state m_lua;
 
 	LT::NodeID m_nMainScene = LT::INVALID_NODE_ID;
+	LT::CameraID m_nCamera = LT::INVALID_CAMERA_ID;
 
 	// 脚本创建的对象
 	std::set<LT::NodeID> m_setNode;
 	std::set<LT::ImageID> m_setImage;
 	std::set<LT::MaterialID> m_setMtl;
 
+	bool m_bUpdate = true;
 
 private:
 	void InitState();
@@ -50,6 +52,9 @@ public:
 	bool RunFile(std::string_view strFilePath);
 	bool RunString(std::string_view strScript, std::string_view strChunkName);
 
+	void OnUpdate(double dDeltaTime);
+
 	void SetMainSceneNode(LT::NodeID nNode);
+	void SetCameraID(LT::CameraID nCameraID);
 
 };

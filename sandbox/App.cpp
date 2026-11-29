@@ -13,10 +13,23 @@
 #include <optional>
 #include <memory>
 
+#include "cxxopts.hpp"
 
-
-App::App()
+App::App(int argn, char** argv)
 {
+	std::string strLuaPath = "";
+
+	{
+		std::unique_ptr<cxxopts::Options> allocated(new cxxopts::Options(argv[0], "sandbox"));
+		auto& options = *allocated;
+		options
+			.add_options()
+			("lua", "lua script to init a scene.", cxxopts::value<std::string>(strLuaPath))
+			;
+
+		options.parse(argn, argv);
+	}
+
 	// Create an SDL window that supports Vulkan rendering.
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
 		LOG_ERROR("Could not initialize SDL.");
@@ -67,6 +80,7 @@ App::App()
 
 	m_pShell = std::make_unique<Shell>(m_pEngine, m_pLua.get());
 
+	// 主场景节点
 	std::vector<LT::NodeID> vecRootNodes;
 	m_pEngine->GetRootSceneNodes(vecRootNodes);
 	if (vecRootNodes.size() > 0)
@@ -74,9 +88,17 @@ App::App()
 		m_pShell->SetShellVar(Shell::SELECTED_S, vecRootNodes[0]);
 		m_pLua->SetMainSceneNode(vecRootNodes[0]);
 	}
+	// 默认相机
+	std::vector<LT::CameraID> vecCameras;
+	m_pEngine->GetCameras(vecCameras);
+	if (vecCameras.size() > 0)
+	{
+		m_pShell->SetCameraID(vecCameras[0]);
+		m_pLua->SetCameraID(vecCameras[0]);
+	}
 
-	m_pShell->Command("lua.file \"./TestAsset/DemoScene001.lua\"");
-
+	//m_pShell->Command("lua.file \"./TestAsset/DemoScene001.lua\"");
+	m_pLua->RunFile(strLuaPath);
 //
 //	m_pShell->Command("img.file \"./TestAsset/UVTest.png\"");
 //	m_pShell->Command("mtl.create \"Phong\"");
@@ -170,7 +192,7 @@ void App::Run() {
 					break;
 			}
 		}
-		m_pEngine->UpdateDebugScene();
+		//m_pEngine->UpdateDebugScene();
 		m_pDisplaySurface->Present();
 		//SDL_Delay(10);
 		// Frame Count
@@ -184,6 +206,8 @@ void App::Run() {
 			nFrameCount = 0;
 			dOneSecond -= 1000.0;
 		}
+
+		m_pLua->OnUpdate(dDeltaTime / 1000);
 	}
 
 	m_pShell->Terminate();

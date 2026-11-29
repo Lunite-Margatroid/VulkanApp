@@ -64,4 +64,14 @@ namespace LT {
 	{
 		return m_fFar;
 	}
+	void CameraOrtho::FitScreen(uint32_t nWidth, uint32_t nHeight)
+	{
+		const float fWidth = static_cast<float>(nWidth);
+		const float fHeight = static_cast<float>(nHeight);
+		const float fWidth_2 = fWidth / 2;
+		const float fHeight_2 = fHeight / 2;
+
+		// TODO: 根据渲染缓冲适应投影范围
+
+	}
 }

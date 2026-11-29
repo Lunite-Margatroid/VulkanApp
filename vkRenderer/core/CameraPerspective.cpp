@@ -54,4 +54,8 @@ namespace LT {
 	void CameraPerspective::SetFar(float fFar) {
 		m_fFar = fFar;
 	}
+	void CameraPerspective::FitScreen(uint32_t nWidth, uint32_t nHeight)
+	{
+		SetAspect(static_cast<float>(nWidth) / nHeight);
+	}
 } // namespace LT

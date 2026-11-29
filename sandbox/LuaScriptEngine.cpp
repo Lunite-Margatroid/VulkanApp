@@ -368,6 +368,21 @@ void LuaScriptEngine::RegisterBinding()
 
 	sol::table nodeLight = node["light"].get_or_create<sol::table>();
 	BindLight(nodeLight);
+
+
+	// -------------- camera -----------------------
+	sol::table camera = engine["camera"].get_or_create<sol::table>();
+	camera.set_function("position",
+		[this](const LuaVec3& pos) {
+			EngineCallCheck(m_pEngine->SetCameraPosition(m_nCamera, ToArray(pos)));
+		}
+		);
+	camera.set_function("lookat",
+		[this](const LuaVec3& lookat) {
+			EngineCallCheck(m_pEngine->SetCameraLookAt(m_nCamera, ToArray(lookat)));
+		}
+	);
+
 }
 
 bool LuaScriptEngine::RunFile(std::string_view strFilePath)
@@ -398,9 +413,33 @@ bool LuaScriptEngine::RunString(std::string_view strScript, std::string_view str
 	return true;
 }
 
+void LuaScriptEngine::OnUpdate(double dDeltaTime)
+{
+	if (m_bUpdate)
+	{
+		sol::object on_update = m_lua["on_update"];
+		if (on_update.get_type() == sol::type::function)
+		{
+			sol::protected_function fnUpdate = on_update.as<sol::protected_function>();
+			sol::protected_function_result result = fnUpdate(dDeltaTime);
+			if (!result.valid())
+			{
+				sol::error err = result;
+				LOG_ERROR("Lua on_update error: %s", err.what());
+			}
+		}
+	}
+}
+
+
 void LuaScriptEngine::SetMainSceneNode(LT::NodeID nNode)
 {
 	m_nMainScene = nNode;
+}
+
+void LuaScriptEngine::SetCameraID(LT::CameraID nCameraID)
+{
+	m_nCamera = nCameraID;
 }
 
 void LuaScriptEngine::ClearUpObjects()

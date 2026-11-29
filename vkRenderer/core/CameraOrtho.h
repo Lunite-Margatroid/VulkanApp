@@ -34,5 +34,7 @@ namespace LT {
 		float GetBottom() const;
 		float GetNear() const;
 		float GetFar() const;
+
+		void FitScreen(uint32_t nWith, uint32_t nHeight) override;
 	};
 } // namespace LT

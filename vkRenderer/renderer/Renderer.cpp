@@ -56,7 +56,7 @@ namespace LT {
 		// Update RenderView
 		Camera* pCamera = m_pView->GetCamera();
 
-
+		pCamera->FitScreen(sInOutFrameInfo.nWidth, sInOutFrameInfo.nHeight);
 		m_pRenderView->SetCameraPos(pCamera->GetEye());
 		m_pRenderView->SetProjectionMat(pCamera->GetProjectionMat());
 		m_pRenderView->SetViewMat(pCamera->GetViewMat());

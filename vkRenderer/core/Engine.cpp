@@ -238,6 +238,7 @@ namespace LT {
 
 	void Engine::UpdateDebugScene()
 	{
+		return;
 		static util::Timer timer;
 
 		const double dCurTime = timer.GetTick();
@@ -400,9 +401,9 @@ namespace LT {
 
 		if (auto* pRectLight = EngineHelper::GetLightNodeChecked<NodeRectLight>(pNode, LightType::eLightRect))
 		{
-			// [0]U方向半宽 [1]V方向半高
-			pRectLight->SetRectU(arrRectSize[0]);
-			pRectLight->SetRectV(arrRectSize[1]);
+			// [0]U方向边长 [1]V方向边长
+			pRectLight->SetRectU(arrRectSize[0] / 2);
+			pRectLight->SetRectV(arrRectSize[1] / 2);
 			EngineHelper::MarkLightDirty(nNodeID);
 			return EngineResult::eSuccess;
 		}
@@ -558,6 +559,14 @@ namespace LT {
 		return s_pDefaultRenderer;
 	}
 
+	EngineResult Engine::GetCameras(std::vector<CameraID>& cameras) const
+	{
+		for (const auto& [cameraID, pCamera] : m_mapCamera) {
+			cameras.push_back(cameraID);
+		}
+		return EngineResult::eSuccess;
+	}
+
 	EngineResult Engine::CreateCamera(CameraID& nOutCameraID)
 	{
 		nOutCameraID = GenCameraID();
@@ -584,6 +593,18 @@ namespace LT {
 		if (iter != m_mapCamera.end())
 		{
 			iter->second->SetEye(glm::vec3(arrPositon[0], arrPositon[1], arrPositon[2]));
+			return EngineResult::eSuccess;
+		}
+
+		return EngineResult::eFailed;
+	}
+
+	EngineResult Engine::SetCameraLookAt(CameraID nCamera, std::array<float, 3> arrLookat)
+	{
+		auto iter = m_mapCamera.find(nCamera);
+		if (iter != m_mapCamera.end())
+		{
+			iter->second->SetLookAt(glm::vec3(arrLookat[0], arrLookat[1], arrLookat[2]));
 			return EngineResult::eSuccess;
 		}
 

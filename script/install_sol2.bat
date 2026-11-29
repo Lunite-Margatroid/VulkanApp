@@ -15,6 +15,9 @@ rem  Proxy can also be set with the SOL2_PROXY environment variable.
 rem ============================================================
 setlocal EnableExtensions
 
+rem Capture the script path before parsing: SHIFT also shifts %0
+set "SCRIPT_DIR=%~dp0"
+
 set "SOL2_VERSION="
 set "SOL2_PROXY="
 set "FORCE=0"
@@ -51,7 +54,7 @@ goto :parse_args
 if "%SOL2_VERSION%"=="" set "SOL2_VERSION=v3.5.0"
 
 rem Repo root (this script lives in <repo>/script)
-for %%I in ("%~dp0..") do set "REPO_ROOT=%%~fI"
+for %%I in ("%SCRIPT_DIR%..") do set "REPO_ROOT=%%~fI"
 
 set "VENDOR_DIR=%REPO_ROOT%\vendor"
 set "SOL2_DIR=%VENDOR_DIR%\sol2"

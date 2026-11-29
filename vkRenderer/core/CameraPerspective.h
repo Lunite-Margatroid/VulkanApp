@@ -25,5 +25,7 @@ namespace LT {
 		void SetAspect(float fAspect);
 		void SetNear(float fNear);
 		void SetFar(float Far);
+
+		void FitScreen(uint32_t nWidth, uint32_t nHeight) override;
 	};
 }

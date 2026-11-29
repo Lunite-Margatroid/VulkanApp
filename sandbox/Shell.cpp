@@ -303,7 +303,15 @@ Shell::Shell(LT::Engine* pEngine, LuaScriptEngine* pLua)
 			: LT::EngineResult::eFailed;
 	};
 	RegisterCommand(FuncLuaRun, "lua", "file");
-	RegisterCommand(FuncLuaRun, "lua", "run");
+	RegisterCommand(		
+		[this](const std::vector<ShellVar>& vecParams) ->LT::EngineResult {
+			if (m_pLua == nullptr || vecParams.size() < 1 || vecParams[0].m_eType != LT::DataType::eString)
+			{
+				return LT::EngineResult::eInvalidParam;
+			}
+			return m_pLua->RunString(vecParams[0].m_str, "cmd") ? LT::EngineResult::eSuccess : LT::EngineResult::eFailed;
+		},
+		"lua", "run");
 
 	// node.position <node_id> vec(<x>, <y>, <z>)
 	RegisterCommand(
@@ -481,7 +489,7 @@ Shell::Shell(LT::Engine* pEngine, LuaScriptEngine* pLua)
 		, "node", "light", "radius"
 	);
 
-	// node.light.rectSize <node_id> <u> <v>  矩形光 U/V方向半宽
+	// node.light.rectSize <node_id> <u> <v>  矩形光 U/V方向边长
 	RegisterCommand(
 		[this](const std::vector<ShellVar>& vecParams) ->LT::EngineResult {
 			LT::NodeID nNode = LT::INVALID_NODE_ID;
@@ -679,6 +687,27 @@ Shell::Shell(LT::Engine* pEngine, LuaScriptEngine* pLua)
 		}
 		, "node", "list"
 	);
+
+	// camera.position
+	RegisterCommand(
+		[this](const std::vector<ShellVar>& vecParams) ->LT::EngineResult {
+			if (vecParams.size() < 1 || vecParams[0].m_eType != LT::DataType::eFloat3)
+				return LT::EngineResult::eInvalidParam;
+			return m_pEngine->SetCameraPosition(m_nCamera, std::get<std::array<float,3>>(vecParams[0].m_value));
+		}
+		, "camera", "position"
+	);
+
+	// camera.lookat
+	RegisterCommand(
+		[this](const std::vector<ShellVar>& vecParams) ->LT::EngineResult {
+			if (vecParams.size() < 1 || vecParams[0].m_eType != LT::DataType::eFloat3)
+				return LT::EngineResult::eInvalidParam;
+			return m_pEngine->SetCameraLookAt(m_nCamera, std::get<std::array<float, 3>>(vecParams[0].m_value));
+		}
+		, "camera", "lookat"
+	);
+
 }
 
 Shell::~Shell()
@@ -1044,6 +1073,11 @@ bool Shell::HasCmd()
 void Shell::Echo(std::string_view strEcho)
 {
 	std::cout << strEcho << std::endl;
+}
+
+void Shell::SetCameraID(LT::CameraID cameraID)
+{
+	m_nCamera = cameraID;
 }
 
 Shell::CmdTree::CmdTree()

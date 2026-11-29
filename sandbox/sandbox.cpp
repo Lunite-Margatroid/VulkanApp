@@ -3,11 +3,11 @@
 #define SOL_ALL_SAFETIES_ON 1
 #include "sol/sol.hpp"
 
-int main() {
+int main(int argn, char** argv) {
 
 
 	{
-		App app;
+		App app(argn, argv);
 		app.Run();
 	}
 
