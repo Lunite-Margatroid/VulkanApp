@@ -60,6 +60,8 @@ float half_to_float_manual(uint16_t h) {
 	return result;
 }
 
+// 返回 BRDF(无Fresnel) * cos(theta_l) = D * G / (4 * NdotV)
+// 与 brx_linearly_transformed_cosine_optimization.h 里拟合所用的 f * cos 一致
 float GGX(const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir) {
 	float alpha2 = alpha * alpha;
 	glm::vec3 half_dir = glm::normalize(view_dir + light_dir);
@@ -70,17 +72,19 @@ float GGX(const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir) {
 	float VdotN = std::max(glm::dot(view_dir, z_dir), 1e-5f);
 	float NDF = alpha2 / (PI * std::pow(std::pow(HdotN, 2) * (alpha2 - 1) + 1 , 2));
 	float G = std::min(1.f, std::min(2 * HdotN * VdotN / HdotV, 2 * HdotN * LdotN / HdotV));
-	return NDF * G / (4 * VdotN) / PI;
+	return NDF * G / (4 * VdotN);
 }
 
+// 返回 pi * p，其中 p 是归一化的 LTC 密度：
+//   p(omega) = D0(M^-1 * omega / |M^-1 * omega|) * |M^-1| / |M^-1 * omega|^3, D0 = cos / pi
+// 即 p 在整个球面上的积分为 1。拟合目标是 p ~= BRDF * cos(theta_l) / albedo。
 float LTC(const glm::mat3& M_inv, float M_inv_det, const glm::vec3& omega) {
 
 	glm::vec3 omega_0 = M_inv * omega;
-	return std::pow(std::max(omega_0.z, 0.f), 2);
-	float len = std::max(static_cast<float>(omega_0.length()), 1e-5f);
-	// float cos_theta = cos_theta[2];
-	return std::max(static_cast<float>(omega_0.z * std::abs(M_inv_det) / std::pow(len, 4)), 0.f);
-	//return std::max(std::abs(M_inv_det) * cos_theta / std::pow(PI * glm::length(omega_0), 4), 0.0);
+	// 注意: GLM 1.0 起 vec3::length() 是静态函数，返回分量个数 (3)，不是模长!
+	// 模长要用自由函数 glm::length()
+	float len = std::max(glm::length(omega_0), 1e-5f);
+	return std::max(omega_0.z * std::abs(M_inv_det) / std::pow(len, 4.f), 0.f);
 }
 
 glm::vec3 GetDirVec(uint32_t col, uint32_t row) {
@@ -101,90 +105,128 @@ int main() {
 	uint8_t *buffer = new uint8_t[IMG_WIDTH*IMG_HEIGHT *4];
 	uint8_t* buffer_ggx = new uint8_t[IMG_WIDTH * IMG_HEIGHT * 4];
 
+	// 每个像素对应的立体角: dΩ = cos(elevation) * dθ * dφ
+	// GetDirVec 中 dθ = π / IMG_HEIGHT, dφ = 2π / IMG_WIDTH
+	const double dTheta = PI / IMG_HEIGHT;
+	const double dPhi = 2.0 * PI / IMG_WIDTH;
+
+	auto saveImages = [&](int i, int j) {
+		{
+			LIIO::ImgRes img(buffer, IMG_WIDTH, IMG_HEIGHT, LIIO::ImageFormat::RGBA8);
+			std::ostringstream oss;
+			oss << "cosTheta_" << i << "_alpha_" << j << ".png";
+			img.SavaImage(oss.str().c_str());
+		}
+
+		{
+			LIIO::ImgRes img_ggx(buffer_ggx, IMG_WIDTH, IMG_HEIGHT, LIIO::ImageFormat::RGBA8);
+			std::ostringstream oss;
+			oss << "cosTheta_" << i << "_alpha_" << j << "_ggx.png";
+			img_ggx.SavaImage(oss.str().c_str());
+		}
+	};
+
 	for (int i = 0; i < g_brx_ltc_lut_width; i += 16)
 	{
-		for (int j = 0; j < g_brx_ltc_lut_height; j += 16)
+		// 最后一行 v = 1 对应生成器里被 BRX_TROWBRIDGE_REITZ_ALPHA_MINIMUM 截断的 alpha，
+		// 这里拿不到该常量，直接跳过
+		for (int j = 15; j + 16 < g_brx_ltc_lut_height; j += 16)
 		{
-			const uint16_t *mat_n = g_brx_ltc_lut_matrices + (i * g_brx_ltc_lut_height + j) * 4;
-			//float mat[4] = {
-			//	static_cast<float>(mat_n[0]) / 0xffffu,
-			//	static_cast<float>(mat_n[1]) / 0xffffu,
-			//	static_cast<float>(mat_n[2]) / 0xffffu,
-			//	static_cast<float>(mat_n[3]) / 0xffffu
-			//
-			//};
+			// LUT 存储是行主序: 索引 = v * width + u (见 brx_linearly_transformed_cosine_optimization.h:
+			// out_lut[lut_width * lut_height_index + lut_width_index])
+			const uint16_t *mat_n = g_brx_ltc_lut_matrices + (j * g_brx_ltc_lut_width + i) * 4;
 
 			float mat[4] = {
 				half_to_float_manual(mat_n[0]),
 				half_to_float_manual(mat_n[1]),
 				half_to_float_manual(mat_n[2]),
 				half_to_float_manual(mat_n[3])
-			
 			};
 
-			float alpha = std::sqrtf(static_cast<float>(j) / g_brx_ltc_lut_height);
-			float cos_theta = static_cast<float>(i) / g_brx_ltc_lut_width;
-			glm::vec3 view_dir(-cos_theta, 0, std::sqrt(1 - std::pow(cos_theta, 2)));
+			// LUT 参数化 (与生成器一致):
+			//   texcoord_u = i / (width - 1),  cos_theta = 1 - u
+			//   texcoord_v = j / (height - 1), alpha     = 1 - v
+			float cos_theta = 1.0f - static_cast<float>(i) / static_cast<float>(g_brx_ltc_lut_width - 1);
+			float alpha = 1.0f - static_cast<float>(j) / static_cast<float>(g_brx_ltc_lut_height - 1);
 
-			std::cout << "row: " << j << "  col: " << i << std::endl;
-			std::cout << "u: " << static_cast<float>(j) / g_brx_ltc_lut_height << "  v: " << static_cast<float>(i) / g_brx_ltc_lut_width << std::endl;
-			std::cout 
-				<< std::setw(setw) << mat[0] << ' ' << std::setw(setw) << 0 << ' ' << std::setw(setw) << mat[1] << std::endl
-				<< std::setw(setw) << 0 << ' ' << std::setw(setw) << 1 << ' ' << std::setw(setw) << 0 << std::endl
-				<< std::setw(setw) << mat[2] << ' ' << std::setw(setw) << 0 << ' ' << std::setw(setw) << mat[3] << std::endl << std::endl;
+			// 生成器拟合时的视方向: omega_o = (sqrt(1 - cos^2), 0, cos)，x 为正
+			glm::vec3 view_dir(std::sqrt(1.f - cos_theta * cos_theta), 0.f, cos_theta);
 
-			glm::mat3 M{ mat[0] , 0, mat[2], 0, 1, 0, mat[1], 0, mat[3]};
-			//glm::mat3 M_inv = glm::inverse(M);
-			glm::mat3 M_inv = M;
+			// LUT 里存的已经是 M^-1 (生成器里对 inverse_M 归一化后打包)，
+			// 打包顺序 (m00, m20, m02, m22)，与 vendor shader 里的组装方式一致:
+			//   columns (x, 0, y), (0, 1, 0), (z, 0, w)
+			glm::mat3 M_inv(mat[0], 0.f, mat[1],
+				0.f, 1.f, 0.f,
+				mat[2], 0.f, mat[3]);
 			float M_inv_det = glm::determinant(M_inv);
 
+			std::cout << "row(v): " << j << "  col(u): " << i << std::endl;
+			std::cout << "alpha: " << alpha << "  cos_theta: " << cos_theta << std::endl;
+			std::cout
+				<< std::setw(setw) << M_inv[0][0] << ' ' << std::setw(setw) << M_inv[1][0] << ' ' << std::setw(setw) << M_inv[2][0] << std::endl
+				<< std::setw(setw) << M_inv[0][1] << ' ' << std::setw(setw) << M_inv[1][1] << ' ' << std::setw(setw) << M_inv[2][1] << std::endl
+				<< std::setw(setw) << M_inv[0][2] << ' ' << std::setw(setw) << M_inv[1][2] << ' ' << std::setw(setw) << M_inv[2][2] << std::endl << std::endl;
+
+			// 拟合目标: f * cos(theta_l) ~= albedo * p，其中
+			//   albedo = ∫ f * cos(theta_l) dΩ (方向反照率)
+			//   p      = LTC() / PI (归一化 LTC 密度)
+			double albedo = 0.0;
 			for (int row = 0; row < IMG_HEIGHT; row++)
 			{
 				for (int col = 0; col < IMG_WIDTH; col++)
 				{
-					float fSample = LTC(M_inv, M_inv_det, GetDirVec(col, row));
-					fSample = std::max(std::min(fSample, 1.f), 0.f);
-					glm::vec3 rgb = glm::vec3(0, 0, 1) * (1.f - fSample) + fSample * glm::vec3(1, 0, 0);
-					uint8_t* pixel = buffer + (row * IMG_WIDTH + col) * 4;
-					pixel[0] = rgb.x * 255;
-					pixel[1] = rgb.y * 255;
-					pixel[2] = rgb.z * 255;
-					pixel[3] = 255;
-
-
 					glm::vec3 light_dir = GetDirVec(col, row);
-					if (light_dir.z > 0)
-					{
-						fSample = GGX(view_dir, alpha, light_dir);
-					}
-					else
-					{
-						fSample = 0;
-					}
-					fSample = std::max(std::min(fSample, 1.f), 0.f);
-					rgb = glm::vec3(0, 0, 1) * (1.f - fSample) + fSample * glm::vec3(1, 0, 0);
-					pixel = buffer_ggx + (row * IMG_WIDTH + col) * 4;
-					pixel[0] = rgb.x * 255;
-					pixel[1] = rgb.y * 255;
-					pixel[2] = rgb.z * 255;
-					pixel[3] = 255;
+					if (light_dir.z <= 0)
+						continue;
+					double cos_elevation = std::sqrt(std::max(0.f, 1.f - light_dir.z * light_dir.z));
+					albedo += static_cast<double>(GGX(view_dir, alpha, light_dir)) * cos_elevation * dTheta * dPhi;
 				}
 			}
+			std::cout << "albedo: " << albedo << std::endl;
 
-			
+			double l1_error = 0.0;
+			for (int row = 0; row < IMG_HEIGHT; row++)
 			{
-				LIIO::ImgRes img(buffer, IMG_WIDTH, IMG_HEIGHT, LIIO::ImageFormat::RGBA8);
-				std::ostringstream oss;
-				oss << "u_" << j << "_v_" << i << ".png";
-				img.SavaImage(oss.str().c_str());
-			}
+				for (int col = 0; col < IMG_WIDTH; col++)
+				{
+					glm::vec3 light_dir = GetDirVec(col, row);
+					double cos_elevation = std::sqrt(std::max(0.f, 1.f - light_dir.z * light_dir.z));
 
-			{
-				LIIO::ImgRes img_ggx(buffer_ggx, IMG_WIDTH, IMG_HEIGHT, LIIO::ImageFormat::RGBA8);
-				std::ostringstream oss;
-				oss << "u_" << j << "_v_" << i << "_ggx.png";
-				img_ggx.SavaImage(oss.str().c_str());
+					double ltc_value = 0.0;
+					double ggx_value = 0.0;
+					if (light_dir.z > 0)
+					{
+						ltc_value = static_cast<double>(LTC(M_inv, M_inv_det, light_dir)) / PI;
+						ggx_value = static_cast<double>(GGX(view_dir, alpha, light_dir)) / albedo;
+						l1_error += std::abs(ltc_value - ggx_value) * cos_elevation * dTheta * dPhi;
+					}
+
+					// 两张图使用同一色调映射，便于直接比较
+					{
+						float fSample = static_cast<float>(std::min(std::max(ltc_value, 0.0), 1.0));
+						fSample = std::pow(fSample, 1.f / 2.2f);
+						glm::vec3 rgb = glm::vec3(0, 0, 1) * (1.f - fSample) + fSample * glm::vec3(1, 0, 0);
+						uint8_t* pixel = buffer + (row * IMG_WIDTH + col) * 4;
+						pixel[0] = rgb.x * 255;
+						pixel[1] = rgb.y * 255;
+						pixel[2] = rgb.z * 255;
+						pixel[3] = 255;
+					}
+					{
+						float fSample = static_cast<float>(std::min(std::max(ggx_value, 0.0), 1.0));
+						fSample = std::pow(fSample, 1.f / 2.2f);
+						glm::vec3 rgb = glm::vec3(0, 0, 1) * (1.f - fSample) + fSample * glm::vec3(1, 0, 0);
+						uint8_t* pixel = buffer_ggx + (row * IMG_WIDTH + col) * 4;
+						pixel[0] = rgb.x * 255;
+						pixel[1] = rgb.y * 255;
+						pixel[2] = rgb.z * 255;
+						pixel[3] = 255;
+					}
+				}
 			}
+			std::cout << "L1 |p - f*cos/albedo| = " << l1_error << std::endl << std::endl;
+
+			saveImages(i, j);
 		}
 	}
 
