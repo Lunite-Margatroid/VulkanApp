@@ -296,7 +296,7 @@ cmake 	-D OIIO_INSTALLED_DIR=%CD%/vendor/dist ^
 		-D HARFBUZZ_INSTALLED_DIR=%CD%/vendor/harfbuzz ^
 		-D LUA_INSTALLED_DIR=%CD%/vendor/dist^
 		-D SOL2_INSTALLED_DIR=%CD%/vendor/dist^
-		-D CXXOPTS_INSTALLED_DIR=%CD%/vendor/cxxopts^
+		-D CXXOPTS_INSTALLED_DIR=%CD%/vendor/dist^
 		-S ./ -B ./build -G "Visual Studio 17 2022" -A x64 
 ```
 

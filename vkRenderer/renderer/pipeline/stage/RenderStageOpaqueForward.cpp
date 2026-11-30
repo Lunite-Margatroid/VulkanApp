@@ -141,8 +141,10 @@ namespace LT {
 
 			auto barrierDraw = SemaphoreManager::Barrier(nFlightFrameIndex, fenceDraw);
 
-			sEndInfo.vecSemWaitMask.push_back(vk::PipelineStageFlagBits::eAllCommands);
+			
 			sEndInfo.vecSemWait = barrierDraw.GetWaitSemaphores();
+			sEndInfo.vecSemWaitMask.resize(sEndInfo.vecSemWait.size(), vk::PipelineStageFlagBits::eAllCommands);
+			sEndInfo.vecSemSignal.clear();
 			sEndInfo.vecSemSignal.push_back(barrierDraw.GetSignalSemaphore());
 
 			DrawEnd(sEndInfo);

@@ -95,7 +95,7 @@ endif()
 
 # cxxopts
 if(NOT DEFINED CXXOPTS_INSTALLED_DIR)
-	set(CXXOPTS_INSTALLED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/cxxopts")
+	set(CXXOPTS_INSTALLED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/dist")
 endif()
 
 message(STATUS "SDL3_INSTALLED_DIR = ${SDL3_INSTALLED_DIR}")
@@ -118,6 +118,7 @@ add_subdirectory(vkRenderer)
 add_subdirectory(SlangTest)
 add_subdirectory(sandbox)
 add_subdirectory(TestSol2)
+add_subdirectory(TestLTC)
 
 # 拷贝dll
 include(cmake/cpydll.cmake)
