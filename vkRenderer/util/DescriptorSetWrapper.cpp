@@ -103,6 +103,23 @@ namespace LT {
 			nullptr);
 	}
 
+	void DescriptorSetWrapper::UpdateAllDescriptorSets(std::span<vk::WriteDescriptorSet> descriptorWrites)
+	{
+		VK_CONTEXT_DEVICE;
+
+		std::array<std::vector<vk::WriteDescriptorSet>, RENDERER_DESCRIPTOR_SET_COUNT> arrWriteDescriptorSets;
+		for (int i = 0; i < RENDERER_DESCRIPTOR_SET_COUNT; ++i)
+		{
+			arrWriteDescriptorSets[i].assign(descriptorWrites.begin(), descriptorWrites.end());
+			for (vk::WriteDescriptorSet& writeInfo : arrWriteDescriptorSets[i])
+			{
+				writeInfo.setDstSet(Front().vkDescriptorSet);
+			}
+			device.updateDescriptorSets(arrWriteDescriptorSets[i].size(), arrWriteDescriptorSets[i].data(), 0, nullptr);
+			PopFrontAndPushBack();
+		}
+	}
+
 	void DescriptorSetWrapper::PopFrontAndPushBack()
 	{
 		if (!m_qDescriptorSets.empty())

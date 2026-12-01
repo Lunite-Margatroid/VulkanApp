@@ -32,6 +32,13 @@ namespace LT {
 	constexpr uint32_t LOG_PASS_TEXTURE_BINDING_INDEX = 1u;
 	constexpr ShaderStage LOG_PASS_TEXTURE_BINDING_SPACE = ShaderStage::eFragmentShader;
 
+	// LTC Buffer
+	constexpr uint32_t LTC_BUFFER_BINDING_INDEX = 0u;
+	constexpr uint32_t LTC_BUFFER_BINDING_SET = static_cast<uint32_t>(ShaderResSpace::eFragmentBuiltIn);
+	constexpr ShaderStage LTC_BUFFER_BINDING_SPACE = ShaderStage::eFragmentShader;
+	constexpr uint32_t LTC_BUFFER_WIDTH = 128u;
+	constexpr uint32_t LTC_BUFFER_HEIGHT = 128u;
+
 	// 材质Shader资源管理器 单例
 	// 管理材质的Shader资源（const buffer等）
 	class ShaderResourceManager {
@@ -80,6 +87,9 @@ namespace LT {
 		// 用于材质属性的Descriptor pool
 		vk::DescriptorPool m_vkMtlPropDescriptorPool;
 		
+		// 用于BuiltIn资源的DescriptorPool
+		vk::DescriptorPool m_vkBuiltInDescriptorPool;
+
 		// ---------------- Camera Trans Buffer ----------------
 		// 用于MVPTrans的Buffer Pool
 		ConstBufferPool m_sVPTransBufferPool;
@@ -91,6 +101,16 @@ namespace LT {
 		// ------------------ Light Uniform Buffer --------------------
 		std::vector<std::shared_ptr<LightManager>> m_vecLightManagers;
 		vk::DescriptorSetLayout m_vkLightBufferLayout;
+
+		// ---------------------- Vert Built-in -------------------
+		vk::DescriptorSetLayout m_vkVertBuiltInLayout;
+		// ----------------------- Frag Built-in ----------------
+		// 0 - GGX LTC Buffer
+		vk::DescriptorSetLayout m_vkFragBuiltInLayout;
+		std::array<DescriptorSetWrapper, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrFragBuiltInDescriptorSet;
+
+		ImageID m_nGGXLTCBuffer = INVALID_IMAGE_ID;
+
 
 		ShaderResourceManager();
 
@@ -106,6 +126,8 @@ namespace LT {
 
 	private:
 		ConstBufferHandle GenConstBufferHandle();
+
+		void InitBuiltInResource();
 
 		// -------------- static ------------------
 	private:
@@ -210,6 +232,9 @@ namespace LT {
 
 		static std::shared_ptr<LightManager> CreateLightManager();
 		
+		static vk::DescriptorSetLayout GetFragBuiltInLayout();
+		static vk::DescriptorSetLayout GetVertBuiltInLayout();
+		static DescriptorSetWrapper& GetFragBuiltInDescriptorSet(FlightFrameIndex nFlightIndex);
 	};
 
 } // namespace LT

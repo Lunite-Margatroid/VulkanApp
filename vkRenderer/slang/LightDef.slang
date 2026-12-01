@@ -47,13 +47,14 @@ static const int LIGHT_TYPE_AMBIENT = 5;
 // 数量与LIGHT_GROUP_MAX_COUNT / LIGHT_MAX_COUNT_PER_GROUP_FORWARD一致
 // 总大小 16×16×64 = 16KB 不超过Vulkan保证的maxUniformBufferRange最小值
 // 绑定信息需与渲染器侧一致
-static const uint LIGHT_GROUP_BINDING_SPACE = 2; // 片段着色器资源空间
+static const uint LIGHT_GROUP_BINDING_SET = 2;
 static const uint LIGHT_GROUP_BINDING_INDEX = 0;
 static const uint LIGHT_GROUP_MAX_COUNT = 16; // 灯光组数量
 static const uint LIGHT_GROUP_LIGHT_COUNT = 16; // 每个灯光组的灯光数量
 
-[[vk::binding(LIGHT_GROUP_BINDING_INDEX, LIGHT_GROUP_BINDING_SPACE)]]
+[[vk::binding(LIGHT_GROUP_BINDING_INDEX, LIGHT_GROUP_BINDING_SET)]]
 ConstantBuffer<LightUniformBuffer[LIGHT_GROUP_MAX_COUNT][LIGHT_GROUP_LIGHT_COUNT]> u_LightGroups;
+
 
 // 距离衰减 照明范围fRange内从1渐变到0
 // fRange<=0时使用平方反比衰减 无范围限制(面光源未配置范围时)

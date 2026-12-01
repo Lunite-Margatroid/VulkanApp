@@ -8,6 +8,8 @@
 #include <glm/matrix.hpp>
 #include "brx_linearly_transformed_cosine_look_up_table_matrices.h"
 
+#include <fstream>
+
 #include "LunarImageIO.hpp"
 
 constexpr float PI = std::numbers::pi;
@@ -101,6 +103,19 @@ glm::vec3 GetDirVec(uint32_t col, uint32_t row) {
 }
 
 int main() {
+
+	{
+		std::ofstream outFile("./ggx_ltc_matrix.dat", std::ios::binary);
+		outFile.write(reinterpret_cast<const char*>(g_brx_ltc_lut_matrices), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
+	}
+
+	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
+	{
+		std::ifstream inFile("./ggx_ltc_matrix.dat", std::ios::binary);
+		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
+	}
+
+
 	const uint32_t setw = 6;
 	uint8_t *buffer = new uint8_t[IMG_WIDTH*IMG_HEIGHT *4];
 	uint8_t* buffer_ggx = new uint8_t[IMG_WIDTH * IMG_HEIGHT * 4];
@@ -134,7 +149,7 @@ int main() {
 		{
 			// LUT 存储是行主序: 索引 = v * width + u (见 brx_linearly_transformed_cosine_optimization.h:
 			// out_lut[lut_width * lut_height_index + lut_width_index])
-			const uint16_t *mat_n = g_brx_ltc_lut_matrices + (j * g_brx_ltc_lut_width + i) * 4;
+			const uint16_t *mat_n = matrix_buffer + (j * g_brx_ltc_lut_width + i) * 4;
 
 			float mat[4] = {
 				half_to_float_manual(mat_n[0]),
@@ -233,5 +248,6 @@ int main() {
 
 	delete[] buffer;
 	delete[] buffer_ggx;
+	delete[] matrix_buffer;
 	return 0;
 }

@@ -64,6 +64,10 @@ namespace LT {
 		void SetFenceDrawing(const FenceRef& refFence);
 
 		void UpdateDescriptorSets(std::span<vk::WriteDescriptorSet> descriptorWrites);
+		// 一次绑定所有的Descriptor
+		// 当该DescriptorSet不会绑定其他资源时，使用该接口
+		// 只绑定一次
+		void UpdateAllDescriptorSets(std::span<vk::WriteDescriptorSet> descriptorWrites);
 
 		void PopFrontAndPushBack();
 

@@ -16,6 +16,8 @@ namespace LT {
 		eTransBuffer = 0,
 		eMtlProp = 1,
 		eLightUniformBuffer = 2,
+		eFragmentBuiltIn = 3,
+		eVertexBuiltIn = 4,
 		ShaderResSpaceCount
 	};
 

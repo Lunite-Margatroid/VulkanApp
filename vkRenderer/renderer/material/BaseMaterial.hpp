@@ -138,6 +138,7 @@ namespace LT {
 				if (bLighting)
 				{
 					vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
+					vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
 				}
 
 				if (!pPass->Init(vecSetLayout))
@@ -169,6 +170,10 @@ namespace LT {
 					vecDescriptors.push_back(sMtlBindInfo.pPipeline->GetLightBufferDescriptorSet());
 				}
 				pPass->SetDescriptorSets(vecDescriptors);
+				if (bLighting)
+				{
+					pPass->SetDescriptorSet(&ShaderResourceManager::GetFragBuiltInDescriptorSet(nFlightFrameIndex), static_cast<uint32_t>(ShaderResSpace::eFragmentBuiltIn));
+				}
 
 				for (auto& [bindings, mtlSlot] : m_mapSlots) {
 
@@ -256,6 +261,7 @@ namespace LT {
 				if (bLighting)
 				{
 					vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
+					vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
 				}
 
 				if (!pPass->Init(vecSetLayout))

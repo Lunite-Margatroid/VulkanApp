@@ -144,9 +144,16 @@ namespace LT {
 		std::vector<vk::DescriptorSet> vecDescriptorSets;
 		for (DescriptorSetWrapper* pDescriptorSet : descriptorSets)
 		{
-			vecDescriptorSets.push_back(pDescriptorSet->GetNativeDescriptorSetWithoutWaiting());
-			pDescriptorSet->SetFenceDrawing(Front().refFence);
-			pDescriptorSet->PopFrontAndPushBack();
+			if (pDescriptorSet)
+			{
+				vecDescriptorSets.push_back(pDescriptorSet->GetNativeDescriptorSetWithoutWaiting());
+				pDescriptorSet->SetFenceDrawing(Front().refFence);
+				pDescriptorSet->PopFrontAndPushBack();
+			}
+			else
+			{
+				vecDescriptorSets.push_back(VK_NULL_HANDLE);
+			}
 		}
 
 		Front().cmdBuffer.bindDescriptorSets(pipelineBindPoint, layout, firstSet, vecDescriptorSets, dynamicOffsets);

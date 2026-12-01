@@ -9,6 +9,11 @@
 
 static const float BRDF_PI = 3.14159265358979;
 
+static const uint LTC_BUFFER_BINDING_INDEX = 0;
+static const uint LTC_BUFFER_BINDING_SET = 3;
+[[vk::binding(LTC_BUFFER_BINDING_INDEX, LTC_BUFFER_BINDING_SET)]]
+Sampler2D t_LTCBuffer;
+
 // 计算F0(入射角0度时的菲涅尔值)
 // 非金属由折射率推导 金属F0取高光颜色 按金属度插值
 float3 ComputeF0(float3 cSpecularColor, float fMetalness, float fIOR){
@@ -42,6 +47,28 @@ float CookTorranceGeometry(float fNDotV, float fNDotL, float fNDotH, float fVDot
 	return min(1.0, min(g1, g2));
 }
 
+float GGXLTC(float fRoughness, float3 vecView,float3 vecNormal, float3 vecLight){
+	float3 row1 = normalize(cross(vecNormal, vecView));
+	float3 row2 = normalize(vecNormal);
+	float3 row0 = normalize(cross(row1, row2));
+	float3x3 trans2NormalSpace = float3x3(
+		row0,row1,row2
+	);
+
+	float4 M_inv_vec = t_LTCBuffer.Sample(float2(1.0 - max(dot(vecView, vecNormal), 0), 1.0 - fRoughness));
+	float3x3 M_inv = float3x3(
+				M_inv_vec.x, 0, M_inv_vec.z, 
+				0, 1, 0,
+				M_inv_vec.y, 0, M_inv_vec.w
+				);
+	float3 omega = normalize(mul(trans2NormalSpace, vecLight));
+	float3 omega_0 = mul(M_inv, omega);
+	float len = max(length(omega_0), 1e-5);
+	float det = M_inv_vec.x * M_inv_vec.w - M_inv_vec.y * M_inv_vec.z;
+	return omega.z > 0 ? max(omega_0.z * abs(det) / pow(len, 4), 0) : 0.0;
+	
+}
+
 // 高光BRDF Cook-Torrance
 // fNDotV: N·V fNDotL: N·L fNDotH: N·H fVDotH: V·H
 float3 CookTorranceSpecular(float fNDotV, float fNDotL, float fNDotH, float fVDotH, float fRoughness, float3 cF0){
@@ -51,6 +78,7 @@ float3 CookTorranceSpecular(float fNDotV, float fNDotL, float fNDotH, float fVDo
 	// 分母 4·N·V·N·L 防止除零
 	return cF * (fD * fG) / max(4.0 * fNDotV * fNDotL, 1e-5);
 }
+
 
 // 漫反射BRDF Lambert
 float3 LambertDiffuse(float3 cDiffuseColor){
@@ -77,6 +105,11 @@ void EvaluateDirectLight(in LocalSurfaceInfo surface, float3 vLightDir, float3 c
 	float3 cDiffuseAlbedo = surface.cDiffuseColor * (1.0 - surface.fMetalness);
 
 	cDiffuse = cLightColor * LambertDiffuse(cDiffuseAlbedo) * fNDotL;
+	
+	//float3 cF = FresnelSchlick(max(fVDotH, 0.0), cF0);
+	//float fDG = GGXLTC(surface.fRoughness, vV, vN, vL);
+	//cSpecular = cLightColor * cF * fDG;
+	
 	cSpecular = cLightColor * CookTorranceSpecular(fNDotV, fNDotL, fNDotH, fVDotH, surface.fRoughness, cF0) * fNDotL;
 }
 

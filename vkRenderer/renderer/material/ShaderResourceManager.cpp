@@ -2,6 +2,8 @@
 #include "vkRendererCommon.h"
 #include "EngineCommon.h"
 #include "BufferManager.h"
+#include "ImageManager.h"
+#include "SamplerManager.h"
 #include "ShaderResourceManager.hpp"
 
 namespace LT {
@@ -152,11 +154,19 @@ namespace LT {
 		: m_nConstBufferHandleCounter(0)
 		, m_sVPTransBufferPool(sizeof(VPMatrixBuffer))
 		, m_vkDescriptorPool(VK_NULL_HANDLE)
-	{}
+	{
+	
+	}
 
 	ShaderResourceManager::~ShaderResourceManager()
 	{
 		vk::Device& device = vkContext::GetVkDevice();
+
+
+		// Fragment Built-in
+		// 0 - GGX LTC Buffer
+		ImageManager::DeleteImage(m_nGGXLTCBuffer);
+
 
 		if(m_vkLightBufferLayout) {
 			device.destroyDescriptorSetLayout(m_vkLightBufferLayout);
@@ -175,10 +185,24 @@ namespace LT {
 			{
 				m_arrTransBufferDescriptorSet[i].Destroy(m_vkDescriptorPool);
 			}
+
+			// Fragment Built-in
+			if (m_arrFragBuiltInDescriptorSet[i])
+			{
+				m_arrFragBuiltInDescriptorSet[i].Destroy(m_vkDescriptorPool);
+			}
 		}
+
+
 
 		if (m_vkTransBufferDescriptorSetLayout) {
 			device.destroyDescriptorSetLayout(m_vkTransBufferDescriptorSetLayout);
+		}
+
+		// Fragment Built-in
+		if (m_vkFragBuiltInLayout)
+		{
+			device.destroyDescriptorSetLayout(m_vkFragBuiltInLayout);
 		}
 
 		if (m_vkDescriptorPool)
@@ -190,6 +214,12 @@ namespace LT {
 		{
 			device.destroyDescriptorPool(m_vkMtlPropDescriptorPool);
 		}
+
+		if (m_vkBuiltInDescriptorPool)
+		{
+			device.destroyDescriptorPool(m_vkBuiltInDescriptorPool);
+		}
+
 	}
 
 	void ShaderResourceManager::Init() {
@@ -197,6 +227,7 @@ namespace LT {
 		{
 			s_pInstance = new ShaderResourceManager();
 		}
+		s_pInstance->InitBuiltInResource();
 	}
 
 	void ShaderResourceManager::Release() {
@@ -248,7 +279,7 @@ namespace LT {
 			nDescriptorCount += RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT;
 			// Trans Buffer 2D
 			nDescriptorCount += RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT;
-
+			
 			std::array<vk::DescriptorPoolSize, 2> arrDescriptorPoolSize;
 
 
@@ -261,7 +292,6 @@ namespace LT {
 			nDescriptorCount = 0;
 			// Log Pass ASCII Text texture
 			nDescriptorCount += RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT;
-
 			
 
 			arrDescriptorPoolSize[1]
@@ -297,6 +327,43 @@ namespace LT {
 		return mgr.m_vecLightManagers.back();
 	}
 
+	vk::DescriptorSetLayout ShaderResourceManager::GetFragBuiltInLayout()
+	{
+		ShaderResourceManager& mgr = ShaderResourceManager::GetInstance();
+		if (!mgr.m_vkFragBuiltInLayout)
+		{
+			VK_CONTEXT_DEVICE;
+
+			std::array<vk::DescriptorSetLayoutBinding, 1> bindings = {};
+			bindings[0]
+				.setBinding(LTC_BUFFER_BINDING_INDEX)
+				.setDescriptorCount(1)
+				.setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+				.setStageFlags(GetShaderStageFlag(LTC_BUFFER_BINDING_SPACE))
+				;
+
+			vk::DescriptorSetLayoutCreateInfo dslci = {};
+			dslci
+				.setBindings(bindings)
+				;
+
+			mgr.m_vkFragBuiltInLayout = device.createDescriptorSetLayout(dslci);
+
+		}
+		return mgr.m_vkFragBuiltInLayout;
+	}
+
+	vk::DescriptorSetLayout ShaderResourceManager::GetVertBuiltInLayout()
+	{
+		return vk::DescriptorSetLayout(VK_NULL_HANDLE);
+	}
+
+	DescriptorSetWrapper& ShaderResourceManager::GetFragBuiltInDescriptorSet(FlightFrameIndex nFlightIndex)
+	{
+		auto& mgr = GetInstance();
+		return mgr.m_arrFragBuiltInDescriptorSet[nFlightIndex];
+	}
+
 	ShaderResourceManager& ShaderResourceManager::GetInstance() {
 		RENDERER_ASSERT(s_pInstance, "ShaderResourceManager Did not init.");
 		return *s_pInstance;
@@ -314,6 +381,74 @@ namespace LT {
 
 	ConstBufferHandle ShaderResourceManager::GenConstBufferHandle() {
 		return m_nConstBufferHandleCounter++;
+	}
+
+	void ShaderResourceManager::InitBuiltInResource()
+	{	
+		VK_CONTEXT_DEVICE;
+
+		uint32_t nDescCount = 0;
+		// Fragment Built-in GGX LTC Buffer
+		nDescCount += RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT;
+
+		std::array<vk::DescriptorPoolSize, 1> dps = {};
+		dps[0]
+			.setDescriptorCount(RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT)
+			.setType(vk::DescriptorType::eCombinedImageSampler)
+			;
+
+
+		vk::DescriptorPoolCreateInfo dpci = {};
+		dpci
+			.setPoolSizes(dps)
+			.setMaxSets(RENDERER_DEFAULT_FLIGHT_FRAME_NUM * RENDERER_DESCRIPTOR_SET_COUNT)
+			.setFlags(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet)
+			;
+		m_vkBuiltInDescriptorPool = device.createDescriptorPool(dpci);
+
+
+		// -------------- Fragment Built-in -----------------
+		// 0 - GGX LTC Buffer
+		{
+			std::unique_ptr<uint16_t[]> pGGXLTCBuffer(new uint16_t[LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4]);
+			std::ifstream inFile("./TestAsset/ggx_ltc_matrix.dat", std::ios::binary);
+			inFile.read(reinterpret_cast<char*>(pGGXLTCBuffer.get()), LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4 * sizeof(uint16_t));
+			auto* pImg = ImageManager::CreateImage2DShaderResource(vk::Format::eR16G16B16A16Sfloat, LTC_BUFFER_WIDTH, LTC_BUFFER_HEIGHT);
+			pImg->AssignMemory(pGGXLTCBuffer.get(), LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4 * sizeof(uint16_t));
+			m_nGGXLTCBuffer = pImg->GetImageID();
+		}
+
+		vk::DescriptorImageInfo imgInfo = {};
+		imgInfo
+			.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+			.setImageView(ImageManager::GetNativeDeviceImageView(m_nGGXLTCBuffer))
+			.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
+			;
+		vk::WriteDescriptorSet wds = {};
+		wds
+			.setPImageInfo(&imgInfo)
+			.setDescriptorCount(1)
+			.setDstBinding(LTC_BUFFER_BINDING_INDEX)
+			.setDstArrayElement(0)
+			.setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+			;
+
+
+		for (int i = 0; i < RENDERER_DEFAULT_FLIGHT_FRAME_NUM; ++i)
+		{
+
+			std::vector<vk::WriteDescriptorSet> vecFragBuiltInWrite;
+			vecFragBuiltInWrite.push_back(wds);
+
+			m_arrFragBuiltInDescriptorSet[i].Init(
+				m_vkBuiltInDescriptorPool,
+				GetFragBuiltInLayout()
+			);
+
+			m_arrFragBuiltInDescriptorSet[i].UpdateAllDescriptorSets(vecFragBuiltInWrite);
+		}
+
+
 	}
 
 	ConstBufferHandle ShaderResourceManager::CreateTransBufferHandle()
@@ -475,18 +610,19 @@ namespace LT {
 		ShaderResourceManager& mgr = GetInstance();
 		if (!mgr.m_vkLightBufferLayout) {
 		
-			vk::DescriptorSetLayoutBinding dslb = {};
-			dslb
+			
+			std::array<vk::DescriptorSetLayoutBinding, 1> arrLayoutBindings = {};
+			// Light Uniform Buffer
+			arrLayoutBindings[0]
 				.setBinding(LIGHT_UNIFORM_BUFFER_BINDING_INDEX)
 				.setDescriptorCount(1)
 				.setDescriptorType(vk::DescriptorType::eUniformBuffer)
 				.setStageFlags(LIGHT_UNIFORM_BUFFER_STAGE_FLAG)
 				;
-
 			vk::DescriptorSetLayoutCreateInfo dslci = {};
 			dslci
 				.setBindingCount(1)
-				.setPBindings(&dslb)
+				.setBindings(arrLayoutBindings)
 				;
 
 			mgr.m_vkLightBufferLayout = vkContext::GetVkDevice().createDescriptorSetLayout(dslci);
