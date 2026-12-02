@@ -362,19 +362,14 @@ namespace LT {
 		if (!pNode)
 			return EngineResult::eNoSceneNode;
 
-		if (auto* pPointLight = EngineHelper::GetLightNodeChecked<NodePointLight>(pNode, LightType::eLightPoint))
+		if (NodeLight* pLight = dynamic_cast<NodeLight*>(pNode))
 		{
-			pPointLight->SetRange(fRange);
+			pLight->SetRange(fRange);
+			EngineHelper::MarkLightDirty(nNodeID);
+			return EngineResult::eSuccess;
 		}
-		else if (auto* pSpotLight = EngineHelper::GetLightNodeChecked<NodeSpotLight>(pNode, LightType::eLightSpot))
-		{
-			pSpotLight->SetRange(fRange);
-		}
-		else
-			return EngineResult::eNoComponent;
 
-		EngineHelper::MarkLightDirty(nNodeID);
-		return EngineResult::eSuccess;
+		return EngineResult::eFailed;
 	}
 
 	EngineResult Engine::SetLightRadius(NodeID nNodeID, float fRadius)

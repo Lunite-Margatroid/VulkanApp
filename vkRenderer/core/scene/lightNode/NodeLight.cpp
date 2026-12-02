@@ -5,6 +5,7 @@
 namespace LT {
 	NodeLight::NodeLight(NodeID id)
 		: Node(id), m_cColor({ 1.f, 1.f, 1.f }), m_bitsLightGroup(1ull) // 默认最低位为1 灯光默认在灯光组0内
+		, m_fRange(10.f)
 	{
 	}
 
@@ -50,5 +51,13 @@ namespace LT {
 		// 方向 = 全局旋转矩阵 * -Y轴 默认朝下
 		glm::vec3 vDir = glm::normalize(glm::mat3(GetGlobalMat()) * -VEC3_AXIS_Y);
 		pOutBuffer->direction = { vDir.x, vDir.y, vDir.z };
+	}
+
+	void NodeLight::SetRange(float fRange) {
+		m_fRange = fRange;
+	}
+
+	float NodeLight::GetRange() const {
+		return m_fRange;
 	}
 } // namespace LT

@@ -6,16 +6,8 @@
 
 namespace LT {
 	NodePointLight::NodePointLight(NodeID id)
-		: NodeLight(id), m_fRange(1.f)
+		: NodeLight(id)
 	{
-	}
-
-	void NodePointLight::SetRange(float fRange) {
-		m_fRange = fRange;
-	}
-
-	float NodePointLight::GetRange() const {
-		return m_fRange;
 	}
 
 	void NodePointLight::FillLightUniformBuffer(LightUniformBuffer* pOutBuffer) {

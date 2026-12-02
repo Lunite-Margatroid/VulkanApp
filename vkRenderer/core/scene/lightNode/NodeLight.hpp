@@ -13,6 +13,8 @@ namespace LT {
 		// 灯光组标志位 第n位为1表示该灯光在灯光组n内
 		std::bitset<LIGHT_GROUP_MAX_COUNT> m_bitsLightGroup;
 
+		float m_fRange; // 光照影响范围 超出该距离光照衰减为0
+
 		NodeLight(NodeID id);
 		virtual ~NodeLight() = default;
 
@@ -39,5 +41,8 @@ namespace LT {
 		void SetLightGroup(uint32_t nGroupIndex, bool bEnable);
 		// 获取灯光组标志位
 		const std::bitset<LIGHT_GROUP_MAX_COUNT>& GetLightGroupBits() const;
+
+		void SetRange(float fRange);
+		float GetRange() const;
 	};
 } // namespace LT

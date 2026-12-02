@@ -105,7 +105,9 @@ namespace LT {
 	struct LightUniformBuffer {
 		std::array<float, 3> position; // 12byte
 		float attenuation0; // 4byte
-		std::array<float, 3> direction; // 16byte
+		// 对于矩形光 该值是欧拉角
+		// 对于聚光灯 该值是朝向
+		std::array<float, 3> direction; // 12byte
 		float attenuation1; // 4byte
 		std::array<float, 3> color; // 16byte
 		LightType nLightType; // -1标志该块缓冲不起作用

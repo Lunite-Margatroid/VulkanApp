@@ -19,7 +19,7 @@ Sampler2D t_LTCBuffer;
 float3 ComputeF0(float3 cSpecularColor, float fMetalness, float fIOR){
 	float fF0Dielectric = (fIOR - 1.0) / (fIOR + 1.0);
 	fF0Dielectric = fF0Dielectric * fF0Dielectric;
-	return lerp(float3(fF0Dielectric, fF0Dielectric, fF0Dielectric), cSpecularColor, fMetalness);
+	return lerp(fF0Dielectric, 1.0, fMetalness) * cSpecularColor;
 }
 
 // 菲涅尔项 Schlick近似
@@ -102,14 +102,10 @@ void EvaluateDirectLight(in LocalSurfaceInfo surface, float3 vLightDir, float3 c
 
 	float3 cF0 = ComputeF0(surface.cSpecularColor, surface.fMetalness, surface.fIOR);
 	// 金属度抑制漫反射
-	float3 cDiffuseAlbedo = surface.cDiffuseColor * (1.0 - surface.fMetalness);
+	float3 cDiffuseAlbedo = surface.cDiffuseColor * (float3(1.0, 1.0, 1.0) - cF0);
+	//float3 cDiffuseAlbedo = surface.cDiffuseColor * (1.0 - surface.fMetalness);
 
-	cDiffuse = cLightColor * LambertDiffuse(cDiffuseAlbedo) * fNDotL;
-	
-	//float3 cF = FresnelSchlick(max(fVDotH, 0.0), cF0);
-	//float fDG = GGXLTC(surface.fRoughness, vV, vN, vL);
-	//cSpecular = cLightColor * cF * fDG;
-	
+	cDiffuse = cLightColor * LambertDiffuse(cDiffuseAlbedo) * fNDotL;	
 	cSpecular = cLightColor * CookTorranceSpecular(fNDotV, fNDotL, fNDotH, fVDotH, surface.fRoughness, cF0) * fNDotL;
 }
 

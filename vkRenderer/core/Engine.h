@@ -71,7 +71,7 @@ namespace LT {
 
 		// ---------------- Light Node ----------------
 		EngineResult SetLightColor(NodeID nNodeID, const std::array<float, 3>& arrColor);
-		// 光照范围 点光源/聚光灯
+		// 光照范围
 		EngineResult SetLightRange(NodeID nNodeID, float fRange);
 		// 球体半径 球形光
 		EngineResult SetLightRadius(NodeID nNodeID, float fRadius);

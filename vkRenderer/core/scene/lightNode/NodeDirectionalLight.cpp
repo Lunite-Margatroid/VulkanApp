@@ -13,5 +13,6 @@ namespace LT {
 	void NodeDirectionalLight::FillLightUniformBuffer(LightUniformBuffer* pOutBuffer) {
 		FillLightCommon(pOutBuffer, LightType::eLightDirectional);
 		FillLightDirection(pOutBuffer);
+		pOutBuffer->attenuation0 = m_fRange;
 	}
 } // namespace LT

@@ -11,7 +11,7 @@
 struct LightUniformBuffer {
 	float3 position; // 12byte 世界坐标
 	float attenuation0; // 4byte 照明范围
-	float3 direction; // 16byte 灯光朝向
+	float3 direction; // 12byte 灯光朝向 对于矩形光 这个是欧拉角 外旋XYZ
 	float attenuation1; // 4byte 衰减(暂未使用)
 	float3 color; // 16byte // 颜色
 	int nLightType; // -1标志该块缓冲不起作用
@@ -125,41 +125,145 @@ void SpotLightIlluminate(in LocalSurfaceInfo surface, in LightUniformBuffer ligh
 	FragInfoAccumulate(frag, cSpecular, cDiffuse);
 }
 
-// 矩形光代表性点 反射射线在矩形平面上的最近点
-float3 RectRepresentativePoint(float3 vSurfacePos, float3 vReflectDir, in LightUniformBuffer light, float3 vRight, float3 vUp){
-	float t = dot(light.position - vSurfacePos, vReflectDir);
-	t = max(t, 0.0);
-	float3 vRayPoint = vSurfacePos + vReflectDir * t;
-	float3 vToRayPoint = vRayPoint - light.position;
-	// 限制在矩形范围内
-	return light.position
-		+ vRight * clamp(dot(vToRayPoint, vRight), -light.sizeU, light.sizeU)
-		+ vUp * clamp(dot(vToRayPoint, vUp), -light.sizeV, light.sizeV);
+float RectangleRadiance(in float3 p[4]){
+	float fRadiance = 0.0;
+	for(int i =0;i < 4;i++)
+	{
+		int j = (i + 1) % 4;
+		
+		bool bSameSide = p[i].z * p[j].z > -1e-5;
+		
+		float3 p_0 = p[i].z > 0 ? p[i] : float3(p[i].xy, 0.0);
+		float3 p_1 = p[j].z > 0 ? p[j] : float3(p[j].xy, 0.0);
+		
+		p_0 = normalize(p_0);
+		p_1 = normalize(p_1);
+		
+		if(bSameSide)
+		{
+			fRadiance += max( acos(dot(p_0, p_1)) * normalize(cross(p_1, p_0)).z , 0);
+		}
+		else
+		{
+			float3 p_mid = normalize(p[i] - ( p[i].z / p[j].z) * p[j]);
+			fRadiance += max(acos(dot(p_0, p_mid)) * normalize(cross(p_mid, p_0)).z, 0);
+			fRadiance += max(acos(dot(p_mid, p_1)) * normalize(cross(p_1, p_mid)).z, 0);
+		}
+	}
+	return fRadiance / 6.28318530718;
 }
 
 // Rect Light 矩形光
 void RectLightIlluminate(in LocalSurfaceInfo surface, in LightUniformBuffer light, inout FragInfo frag){
-	// 矩形光局部基向量
-	float3 vForward = normalize(light.direction);
-	float3 vRight = normalize(cross(vForward, float3(0.0, 1.0, 0.0)));
-	if (dot(vRight, vRight) < 1e-4){
-		// 朝向与Y轴平行时退化 换用X轴
-		vRight = normalize(cross(vForward, float3(1.0, 0.0, 0.0)));
-	}
-	float3 vUp = cross(vRight, vForward);
+	float cosX = cos(light.direction.x);
+	float sinX = sin(light.direction.x);
+	float cosY = cos(light.direction.y);
+	float sinY = sin(light.direction.y);
+	float cosZ = cos(light.direction.z);
+	float sinZ = sin(light.direction.z);
+	float3x3 rotateMat = float3x3(
+	// row0
+     cosY * cosZ,
+     sinX * sinY * cosZ - cosX * sinZ,
+     cosX * sinY * cosZ + sinX * sinZ,
+    // row1
+     cosY * sinZ,
+     sinX * sinY * sinZ + cosX * cosZ,
+     cosX * sinY * sinZ - sinX * cosZ,
+    // row2
+    -sinY,
+     sinX * cosY,
+     cosX * cosY
+	);
 
-	// 最近点近似 用矩形平面上离反射射线最近的点代表整个矩形光
+
+	float3 vecToLight = light.position - surface.vWorldPos;
+
 	float3 vN = normalize(surface.vNormal);
-	float3 vReflectDir = reflect(-normalize(surface.vView), vN);
-	float3 vMRP = RectRepresentativePoint(surface.vWorldPos, vReflectDir, light, vRight, vUp);
+	float3 vV = normalize(surface.vView);
+	float3 vL = normalize(vecToLight);
+	float3 vH = normalize(vV + vL);
 
-	float3 vToMRP = vMRP - surface.vWorldPos;
-	float fDist = length(vToMRP);
-	float3 vLightDir = vToMRP / max(fDist, 1e-5);
+	float fNDotV = max(dot(vN, vV), 0.0);
+	float fNDotL = max(dot(vN, vL), 0.0);
+	float fNDotH = max(dot(vN, vH), 0.0);
+	float fVDotH = max(dot(vV, vH), 0.0);
+
+	// 矩形光局部基向量
+	float3 vecU = mul(rotateMat, float3(1,0,0));
+	float3 vForward = mul(rotateMat, float3(0,-1, 0));
+	float3 vecV = mul(rotateMat, float3(0,0,1));
+	
+	
+	// 到平面的距离
+	float fDistToPlane = - dot(vecToLight, vForward);
+	// 距离是负值或者重叠 就不照亮了
+	if(fDistToPlane <= 1e-5)
+		return ;
+	
+	float uLen = max(abs(light.sizeU), 1e-4);
+	float vLen = max(abs(light.sizeV), 1e-4);
+	
+	// 矩形光的4个顶点相对于着色点的坐标
+	float3 p[4];
+	p[0] = uLen * vecU + vLen * vecV + light.position - surface.vWorldPos;
+	p[1] = -uLen * vecU + vLen * vecV + light.position - surface.vWorldPos;
+	p[2] = -uLen * vecU + -vLen * vecV + light.position - surface.vWorldPos;
+	p[3] = uLen * vecU + -vLen * vecV + light.position - surface.vWorldPos;
+	
+	
+	float3 row1 = normalize(cross(vN, vV));
+	float3 row2 = vN;
+	float3 row0 = cross(row1, row2);
+	float3x3 trans2NormalSpace = float3x3(
+		row0,row1,row2
+	);
+
+	// LTC变换
+	float4 M_inv_vec = t_LTCBuffer.Sample(float2(1.0 - max(dot(vV, vN), 0), 1.0 - surface.fRoughness));
+	float3x3 M_inv = float3x3(
+				M_inv_vec.x, 0, M_inv_vec.z, 
+				0, 1, 0,
+				M_inv_vec.y, 0, M_inv_vec.w
+				);
+	float det = M_inv_vec.x * M_inv_vec.w - M_inv_vec.y * M_inv_vec.z;
+	
+	// 矩形光的每个顶点都在背面
+	bool bAllBack = true;
+	// 转到法线空间
+	for(int i =0;i < 4;i++)
+	{		
+		p[i] = normalize(mul(trans2NormalSpace, p[i]));
+		bAllBack = p[i].z > 0 ? false : bAllBack;
+	}
+	if(bAllBack)
+		return ;
+		
+	float fDiffuseRadiance = RectangleRadiance(p);
+		
+	// 转到LTC空间
+	
+	for(int i =0;i < 4;i++)
+	{		
+		p[i] = mul(M_inv, p[i]);
+	}
+	
+	float fSpecularRadiance = RectangleRadiance(p);
+	
+	//fRadiance = fRadiance / 6.28318530718;
+
+	float fDist = length(vecToLight);
 	float fAtt = DistanceAttenuation(fDist, light.attenuation0);
 
-	float3 cSpecular, cDiffuse;
-	EvaluateDirectLight(surface, vLightDir, light.color * fAtt, cSpecular, cDiffuse);
+	float3 cLightColor = light.color;	
+
+	float3 cF0 = ComputeF0(surface.cSpecularColor, surface.fMetalness, surface.fIOR);
+	float3 cF = FresnelSchlick(max(fVDotH, 0.0), cF0);
+	
+	float3 cDiffuseAlbedo = surface.cDiffuseColor * (float3(1,1,1) - cF);
+	float3 cDiffuse = cLightColor * fDiffuseRadiance * cDiffuseAlbedo * fAtt;
+	
+	float3 cSpecular = cF * fSpecularRadiance * cLightColor * fAtt;
 	FragInfoAccumulate(frag, cSpecular, cDiffuse);
 }
 

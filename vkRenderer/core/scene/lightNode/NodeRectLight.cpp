@@ -29,7 +29,18 @@ namespace LT {
 	void NodeRectLight::FillLightUniformBuffer(LightUniformBuffer* pOutBuffer) {
 		FillLightCommon(pOutBuffer, LightType::eLightRect);
 		FillLightPosition(pOutBuffer);
-		FillLightDirection(pOutBuffer);
+		if (CompTransform3D* pComp = GetComponent<CompTransform3D>())
+		{
+			glm::vec3 euler = pComp->GetEulerRotation();
+			pOutBuffer->direction = { euler.x, euler.y, euler.z };
+		}
+		else
+		{
+			pOutBuffer->direction = { 0.f, 0.f, 0.f };
+		}
+
+		pOutBuffer->attenuation0 = m_fRange;
+
 		pOutBuffer->rectU = m_fRectU;
 		pOutBuffer->rectV = m_fRectV;
 	}

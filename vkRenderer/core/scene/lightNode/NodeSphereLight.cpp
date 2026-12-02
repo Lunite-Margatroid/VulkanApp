@@ -21,6 +21,7 @@ namespace LT {
 	void NodeSphereLight::FillLightUniformBuffer(LightUniformBuffer* pOutBuffer) {
 		FillLightCommon(pOutBuffer, LightType::eLightSphere);
 		FillLightPosition(pOutBuffer);
+		pOutBuffer->attenuation0 = m_fRange;
 		pOutBuffer->radius = m_fRadius;
 	}
 } // namespace LT

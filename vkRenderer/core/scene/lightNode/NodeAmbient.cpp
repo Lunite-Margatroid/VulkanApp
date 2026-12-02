@@ -12,5 +12,6 @@ namespace LT {
 
 	void NodeAmbient::FillLightUniformBuffer(LightUniformBuffer* pOutBuffer) {
 		FillLightCommon(pOutBuffer, LightType::eLightAmbient);
+		pOutBuffer->attenuation0 = m_fRange;
 	}
 } // namespace LT

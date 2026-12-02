@@ -13,14 +13,6 @@ namespace LT {
 	{
 	}
 
-	void NodeSpotLight::SetRange(float fRange) {
-		m_fRange = fRange;
-	}
-
-	float NodeSpotLight::GetRange() const {
-		return m_fRange;
-	}
-
 	void NodeSpotLight::SetOuterRadian(float fRadian) {
 		RENDERER_ASSERT(fRadian >= m_fRadianInner, "NodeSpotLight::SetOuterRadian: 外锥角不能小于内锥角.");
 		m_fRadianOuter = fRadian;

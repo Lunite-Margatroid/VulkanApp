@@ -19,8 +19,6 @@ namespace LT {
 		virtual ~NodeSpotLight() = default;
 
 	public:
-		void SetRange(float fRange);
-		float GetRange() const;
 		// 设置外锥角(弧度) 必须不小于内锥角
 		void SetOuterRadian(float fRadian);
 		float GetOuterRadian() const;
