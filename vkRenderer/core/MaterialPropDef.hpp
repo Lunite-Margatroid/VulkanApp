@@ -5,6 +5,7 @@ namespace LT {
 	X(MainTexture)\
 	X(Example)\
 	X(Phong)\
+	X(LightObj)\
 	X(Error)
 
 	enum class MaterialType : int {

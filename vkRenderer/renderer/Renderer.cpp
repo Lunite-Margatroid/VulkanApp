@@ -17,6 +17,9 @@
 #include "Camera.h"
 #include "CameraPerspective.h"
 
+#include "MaterialManager.hpp"
+#include "MaterialLightObj.hpp"
+
 namespace LT {
 	Renderer::Renderer()
 		: m_pDisplayDevice(nullptr)
@@ -26,12 +29,34 @@ namespace LT {
 
 		m_pRenderView.reset(new RenderViewSingleCamera());
 
+		m_refRectangleMesh = MeshManager::CreatePlane(1.f);
+		m_refSphereMesh = MeshManager::CreateSphere(1.f, 16, 8);
+
+		auto [pRectVertex, pRectIndex] = BufferManager::CreateVertexIndexBuffer(m_refRectangleMesh);
+		m_pRectVertex = pRectVertex;
+		m_pRectIndex = pRectIndex;
+
+		auto [pSphereVertex, pSphereIndex] = BufferManager::CreateVertexIndexBuffer(m_refSphereMesh);
+		m_pSphereVertex = pSphereVertex;
+		m_pSphereIndex = pSphereIndex;
+
+		m_refMaterialLightObj = MaterialManager::CreateMaterial(MaterialType::eLightObj);
 	}
 	Renderer::~Renderer()
 	{
 		VK_CONTEXT_DEVICE;
 
+		m_refRectangleMesh = MeshRef();
+		m_refSphereMesh = MeshRef();
+
 		m_pRenderView.reset();
+
+		BufferManager::DeleteBuffer(m_pRectVertex);
+		BufferManager::DeleteBuffer(m_pRectIndex);
+		BufferManager::DeleteBuffer(m_pSphereVertex);
+		BufferManager::DeleteBuffer(m_pSphereIndex);
+
+		m_refMaterialLightObj = MaterialRef();
 	}
 
 	void Renderer::SetViewMat(const glm::mat4& matView)
@@ -65,6 +90,33 @@ namespace LT {
 		// 收集RenderEntity
 		m_pView->GetRenderEntityAndLight(sInOutFrameInfo.vecEntityRender, sInOutFrameInfo.vecLightBuffer, sInOutFrameInfo.bLightDirty);
 		sInOutFrameInfo.pRenderView = m_pRenderView.get();
+
+		// 收集灯光渲染对象
+		if(sInOutFrameInfo.bLightDirty)
+		{
+			m_vecLightEntity.clear();
+			uint32_t nLightEntityCount = 0;
+			for (auto& [sLightBuffer, bitLightGroup] : sInOutFrameInfo.vecLightBuffer) {
+				if (sLightBuffer.nLightType == LightType::eLightSphere || sLightBuffer.nLightType == LightType::eLightRect)
+				{
+					if (m_vecLight.size() < ++nLightEntityCount)
+					{
+						m_vecLight.push_back(EntityManager::CreateEntityRenderMesh());
+					}
+					EntityRenderLight* pEntityLight = reinterpret_cast<EntityRenderLight*>(m_vecLight[nLightEntityCount - 1].GetPtr());
+					if (sLightBuffer.nLightType == LightType::eLightSphere) {
+						pEntityLight->SetVertexBuffer(m_pSphereVertex);
+						pEntityLight->SetIndexBuffer(m_pSphereIndex);
+					}
+					else if (sLightBuffer.nLightType == LightType::eLightRect) {
+						pEntityLight->SetVertexBuffer(m_pRectVertex);
+						pEntityLight->SetIndexBuffer(m_pRectIndex);
+					}
+					m_vecLightEntity.push_back(pEntityLight);
+				}
+			}
+		}
+		sInOutFrameInfo.vecEntityRender.insert(sInOutFrameInfo.vecEntityRender.end(), m_vecLightEntity.begin(), m_vecLightEntity.end());
 
 		const std::vector<Layer*>& layers = m_pView->GetLayers();
 

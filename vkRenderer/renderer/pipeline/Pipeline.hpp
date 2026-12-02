@@ -17,6 +17,8 @@
 
 // Entity
 #include "EntityRenderMesh.hpp"
+#include "EntityRenderLight.hpp"
+#include "EntityManager.hpp"
 
 // Render View
 #include "RenderViewSingleCamera.hpp"

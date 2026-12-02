@@ -10,6 +10,7 @@ namespace LT {
 public:
 	static _EntityRef CreateEntityRenderMesh();
 	static _EntityRef CreateEntityRenderLogLine();
+	static _EntityRef CreateEntityRenderLight();
 
 	DECLEAR_SINGLETON_MANAGER_END(EntityManager, IEntity, EntityID, Entity)
 

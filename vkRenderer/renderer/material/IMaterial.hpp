@@ -77,6 +77,12 @@ namespace LT {
 
 	protected:
 		IMaterial(MaterialID nID, MaterialType eType);
+		IMaterial(const IMaterial&) = delete;
+		IMaterial(IMaterial&&) = delete;
+		IMaterial& operator = (const IMaterial&) = delete;
+		IMaterial& operator = (IMaterial&&) = delete;
+
+
 
 		virtual void RegisterStage(RenderStageType eStage) = 0;
 	public:
