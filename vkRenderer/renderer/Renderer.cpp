@@ -29,7 +29,7 @@ namespace LT {
 
 		m_pRenderView.reset(new RenderViewSingleCamera());
 
-		m_refRectangleMesh = MeshManager::CreatePlane(1.f);
+		m_refRectangleMesh = MeshManager::CreatePlane(2.f);
 		m_refSphereMesh = MeshManager::CreateSphere(1.f, 16, 8);
 
 		auto [pRectVertex, pRectIndex] = BufferManager::CreateVertexIndexBuffer(m_refRectangleMesh);
@@ -39,6 +39,12 @@ namespace LT {
 		auto [pSphereVertex, pSphereIndex] = BufferManager::CreateVertexIndexBuffer(m_refSphereMesh);
 		m_pSphereVertex = pSphereVertex;
 		m_pSphereIndex = pSphereIndex;
+
+		EntityRef tempEntity = EntityManager::CreateEntityRenderLight();
+		RenderPassFlag nLgihtObjFlag = reinterpret_cast<EntityRenderLight*>(EntityManager::GetEntity(tempEntity.GetID()))->GetRenderPassFlag();
+
+		m_nLightObjFlag = (m_refRectangleMesh.GetPtr()->GetRenderPassFlag() & VERTEX_CHANNEL_FLAG_MASK) | (nLgihtObjFlag & (~VERTEX_CHANNEL_FLAG_MASK));
+		SetPrimitiveTopology(m_nLightObjFlag, vk::PrimitiveTopology::eTriangleList);
 
 		m_refMaterialLightObj = MaterialManager::CreateMaterial(MaterialType::eLightObj);
 	}
@@ -92,31 +98,56 @@ namespace LT {
 		sInOutFrameInfo.pRenderView = m_pRenderView.get();
 
 		// 收集灯光渲染对象
+
+		uint32_t nLightEntityCount = m_vecLightEntity.size();
 		if(sInOutFrameInfo.bLightDirty)
 		{
 			m_vecLightEntity.clear();
-			uint32_t nLightEntityCount = 0;
+			nLightEntityCount = 0;
 			for (auto& [sLightBuffer, bitLightGroup] : sInOutFrameInfo.vecLightBuffer) {
 				if (sLightBuffer.nLightType == LightType::eLightSphere || sLightBuffer.nLightType == LightType::eLightRect)
 				{
+					glm::mat4 matTrans(1.f);
 					if (m_vecLight.size() < ++nLightEntityCount)
 					{
-						m_vecLight.push_back(EntityManager::CreateEntityRenderMesh());
+						m_vecLight.push_back(EntityManager::CreateEntityRenderLight());
 					}
+#ifdef _DEBUG
+					EntityRenderLight* pEntityLight = dynamic_cast<EntityRenderLight*>(m_vecLight[nLightEntityCount - 1].GetPtr());
+#else
 					EntityRenderLight* pEntityLight = reinterpret_cast<EntityRenderLight*>(m_vecLight[nLightEntityCount - 1].GetPtr());
+#endif
 					if (sLightBuffer.nLightType == LightType::eLightSphere) {
 						pEntityLight->SetVertexBuffer(m_pSphereVertex);
 						pEntityLight->SetIndexBuffer(m_pSphereIndex);
+
+						matTrans = glm::translate(
+							glm::scale(matTrans, glm::vec3(sLightBuffer.radius)),
+							glm::vec3( sLightBuffer.position[0], sLightBuffer.position[1], sLightBuffer.position[2]));
 					}
 					else if (sLightBuffer.nLightType == LightType::eLightRect) {
 						pEntityLight->SetVertexBuffer(m_pRectVertex);
 						pEntityLight->SetIndexBuffer(m_pRectIndex);
+						matTrans =
+							glm::eulerAngleZYX(sLightBuffer.direction[0], sLightBuffer.direction[1], sLightBuffer.direction[0])
+							* glm::scale(matTrans, glm::vec3(sLightBuffer.rectU, 1.f, sLightBuffer.rectV));
+
+						matTrans = glm::translate(glm::identity<glm::mat4>(), glm::vec3(sLightBuffer.position[0], sLightBuffer.position[1], sLightBuffer.position[2]))
+							* matTrans;
+
 					}
+					pEntityLight->SetMaterial(m_refMaterialLightObj);
+					pEntityLight->SetRenderPassFlag(m_nLightObjFlag);
+					pEntityLight->SetModuleMat(glm::value_ptr(matTrans));
+					pEntityLight->SetColor({sLightBuffer.color[0], sLightBuffer.color[1],sLightBuffer.color[2] });
 					m_vecLightEntity.push_back(pEntityLight);
 				}
 			}
 		}
-		sInOutFrameInfo.vecEntityRender.insert(sInOutFrameInfo.vecEntityRender.end(), m_vecLightEntity.begin(), m_vecLightEntity.end());
+		for(int i =0;i < nLightEntityCount;++i)
+		{
+			sInOutFrameInfo.vecEntityRender.push_back(m_vecLightEntity[i]);
+		}
 
 		const std::vector<Layer*>& layers = m_pView->GetLayers();
 

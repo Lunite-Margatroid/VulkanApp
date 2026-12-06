@@ -18,9 +18,9 @@ namespace LT
 	void MaterialLightObjBase::InitShaderModule(GraphicPass* pPass) {
 		pPass->AddShaderModule("MaterialLightObjProp", GenMtlPropShaderModule(pPass->GetRenderPassFlag()), std::vector<std::string>());
 		pPass->AddShaderModule("FragmentShaderLightObj", { "MaterialLightObjProp" });
-		pPass->AddShaderModule("CommonVertexShader", std::vector<std::string>());
+		pPass->AddShaderModule("VertexShaderLightObj", std::vector<std::string>());
 	}
 
-	void BaseMaterial<MaterialLightObj, MaterialType::ePhong>::RegisterMaterialProp() {
+	void BaseMaterial<MaterialLightObj, MaterialType::eLightObj>::RegisterMaterialProp() {
 	}
 }

@@ -30,6 +30,10 @@ namespace LT {
 		std::vector<EntityRef> m_vecLight;
 		// Light Render on fly
 		std::vector<EntityRender*> m_vecLightEntity;
+
+		RenderPassFlag m_nLightObjFlag;
+		
+
 		// 灯光材质
 		MaterialRef m_refMaterialLightObj;
 	public:

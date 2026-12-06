@@ -17,8 +17,10 @@ namespace LT {
 		virtual ~NodeRectLight() = default;
 
 	public:
+		// 输入半边长
 		void SetRectU(float fRectU);
 		float GetRectU() const;
+		// 输入半边长
 		void SetRectV(float fRectV);
 		float GetRectV() const;
 

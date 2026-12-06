@@ -16,8 +16,8 @@ namespace LT {
 
 		void SetMaterial(const MaterialRef& refMtl) override;
 
-		// 灯光渲染不需要NormalMat
-		// NormalMat的部分用来存颜色
+		// 鐏厜娓叉煋涓嶉渶瑕丯ormalMat
+		// NormalMat鐨勯儴鍒嗙敤鏉ュ瓨棰滆壊
 		void SetModuleMat(const float* pMat) override;
 	};
 

@@ -75,7 +75,8 @@ namespace LT {
 		EngineResult SetLightRange(NodeID nNodeID, float fRange);
 		// 球体半径 球形光
 		EngineResult SetLightRadius(NodeID nNodeID, float fRadius);
-		// U/V方向半宽 矩形光
+		// 矩形光
+		// arrRectSize 长宽
 		EngineResult SetLightRectSize(NodeID nNodeID, const std::array<float, 2>& arrRectSize);
 		// 内/外锥角(弧度) 聚光灯
 		EngineResult SetLightSpotRadian(NodeID nNodeID, const std::array<float, 2>& arrInnerOuterRadian);

@@ -415,7 +415,7 @@ light_id = engine.light.create("LightDirectional")
 
 **`cmd`**: `node.light.range <node_id> <range>`
 
-设置照亮范围。仅对点光源和聚光灯有效，其它类型返回 `eNoComponent`。
+设置照亮范围。对点光源，聚光灯，球形光，矩形光有效，其它类型返回 `eNoComponent`。
 
 **`lua`**: `engine.light.range(node_id : int, range : float)->void`
 
@@ -431,7 +431,7 @@ light_id = engine.light.create("LightDirectional")
 
 **`cmd`**: `node.light.rectSize <node_id> <u> <v>`
 
-设置矩形光的尺寸。uv分别为两个方向的边长（引擎内部按半宽/半高存储）。矩形光默认朝向-y, u指向x轴，v指向y轴。
+设置矩形光的尺寸。uv分别为两个方向的边长。默认方向朝下(-y).u对应x轴，v对应z轴。
 
 **`lua`**: `engine.light.rectSize(node_id : int, u : float, v : float)->void`
 
