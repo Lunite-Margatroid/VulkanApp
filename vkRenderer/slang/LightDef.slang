@@ -89,21 +89,107 @@ float3 SphereRepresentativePoint(float3 vSurfacePos, float3 vReflectDir, float3 
 	float3 vDirToSphere = fOffsetLen > 1e-5 ? vOffset / fOffsetLen : -vReflectDir;
 	return cCenter + vDirToSphere * fRadius;
 }
-
+// 16边形辐照度
+float HexadecagonRadiance(in float3 p[16]){
+	float fRadiance = 0.0;
+	for(int i =0;i < 16;i++)
+	{
+		int j = (i + 1) % 16;
+		
+		bool bSameSide = p[i].z * p[j].z > -1e-5;
+		
+		float3 p_0 = p[i].z > 0 ? p[i] : float3(p[i].xy, 0.0);
+		float3 p_1 = p[j].z > 0 ? p[j] : float3(p[j].xy, 0.0);
+		
+		p_0 = normalize(p_0);
+		p_1 = normalize(p_1);
+		
+		if(bSameSide)
+		{
+			fRadiance += max( acos(dot(p_0, p_1)) * normalize(cross(p_1, p_0)).z , 0);
+		}
+		else
+		{
+			float3 p_mid = normalize(p[i] - ( p[i].z / p[j].z) * p[j]);
+			fRadiance += max(acos(dot(p_0, p_mid)) * normalize(cross(p_mid, p_0)).z, 0);
+			fRadiance += max(acos(dot(p_mid, p_1)) * normalize(cross(p_1, p_mid)).z, 0);
+		}
+	}
+	return fRadiance / 6.28318530718;
+}
 // Sphere Light 球形光
+// 暂时用十六边形平面光模拟
 void SphereLightIlluminate(in LocalSurfaceInfo surface, in LightUniformBuffer light, inout FragInfo frag){
-	// 最近点近似 用球面上离反射射线最近的点代表整个球光
+	float3 vecToLight = light.position - surface.vWorldPos;
+	
 	float3 vN = normalize(surface.vNormal);
-	float3 vReflectDir = reflect(-normalize(surface.vView), vN);
-	float3 vMRP = SphereRepresentativePoint(surface.vWorldPos, vReflectDir, light.position, light.sizeU);
+	float3 vV = normalize(surface.vView);
+	float3 vL = normalize(vecToLight);
+	float3 vH = normalize(vV + vL);
 
-	float3 vToMRP = vMRP - surface.vWorldPos;
-	float fDist = length(vToMRP);
-	float3 vLightDir = vToMRP / max(fDist, 1e-5);
+	float fNDotV = max(dot(vN, vV), 0.0);
+	float fNDotL = max(dot(vN, vL), 0.0);
+	float fNDotH = max(dot(vN, vH), 0.0);
+	float fVDotH = max(dot(vV, vH), 0.0);
+	
+	float3 row1 = normalize(cross(vN, vV));
+	float3 row2 = vN;
+	float3 row0 = cross(row1, row2);
+	float3x3 trans2NormalSpace = float3x3(
+		row0,row1,row2
+	);
+	
+
+	// 把灯光位置转到法线空间
+	float3 vLightPos = mul(trans2NormalSpace, vecToLight);
+	//if(vLightPos.z < 1e-5)
+	//	return;
+	// vLightPos在x-z平面
+	float3 uAxis = cross(float3(0,1,0), vLightPos);
+	float3 vAxis = -cross(vLightPos, uAxis);
+	uAxis = normalize(uAxis) * light.sizeU;
+	vAxis = normalize(vAxis) * light.sizeU;
+	// 构造十六边形
+	float3 p[16];
+	for(int i =0;i < 16;i++)
+	{
+		p[i] = cos(0.392699 * i) * uAxis + sin(0.392699 * i) * vAxis + vLightPos;
+	}
+
+
+	// LTC变换
+	float4 M_inv_vec = t_LTCBuffer.Sample(float2(1.0 - max(dot(vV, vN), 0), 1.0 - surface.fRoughness));
+	float3x3 M_inv = float3x3(
+				M_inv_vec.x, 0, M_inv_vec.z, 
+				0, 1, 0,
+				M_inv_vec.y, 0, M_inv_vec.w
+				);
+	float det = M_inv_vec.x * M_inv_vec.w - M_inv_vec.y * M_inv_vec.z;
+
+	// 计算diffuse
+	float fDiffuseRadiance = HexadecagonRadiance(p);
+		
+	// 转到LTC空间
+	for(int i =0;i < 16;i++)
+	{		
+		p[i] = mul(M_inv, p[i]);
+	}
+	
+	float fSpecularRadiance = HexadecagonRadiance(p);
+	//fRadiance = fRadiance / 6.28318530718;
+
+	float fDist = length(vecToLight);
 	float fAtt = DistanceAttenuation(fDist, light.attenuation0);
+	fAtt = 1.0;
 
-	float3 cSpecular, cDiffuse;
-	EvaluateDirectLight(surface, vLightDir, light.color * fAtt, cSpecular, cDiffuse);
+	float3 cLightColor = light.color;	
+
+	float3 cF0 = ComputeF0(surface.cSpecularColor, surface.fMetalness, surface.fIOR);
+	float3 cF = FresnelSchlick(max(fVDotH, 0.0), cF0);
+	
+	float3 cDiffuseAlbedo = surface.cDiffuseColor * (float3(1,1,1) - cF);
+	float3 cDiffuse = cLightColor * fDiffuseRadiance * cDiffuseAlbedo * fAtt;
+	float3 cSpecular = cF * fSpecularRadiance * cLightColor * fAtt;
 	FragInfoAccumulate(frag, cSpecular, cDiffuse);
 }
 
