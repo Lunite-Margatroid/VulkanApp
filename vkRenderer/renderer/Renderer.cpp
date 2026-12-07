@@ -129,7 +129,7 @@ namespace LT {
 						pEntityLight->SetVertexBuffer(m_pRectVertex);
 						pEntityLight->SetIndexBuffer(m_pRectIndex);
 						matTrans =
-							glm::eulerAngleZYX(sLightBuffer.direction[0], sLightBuffer.direction[1], sLightBuffer.direction[0])
+							glm::eulerAngleZYX(sLightBuffer.direction[2], sLightBuffer.direction[1], sLightBuffer.direction[0])
 							* glm::scale(matTrans, glm::vec3(sLightBuffer.rectU, 1.f, sLightBuffer.rectV));
 
 						matTrans = glm::translate(glm::identity<glm::mat4>(), glm::vec3(sLightBuffer.position[0], sLightBuffer.position[1], sLightBuffer.position[2]))

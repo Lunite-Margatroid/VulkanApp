@@ -8,7 +8,7 @@ namespace LT {
 		: EntityRenderMesh(id)
 		, m_color({1.f, 1.f, 1.f})
 	{
-		SetBackCull(m_eRenderPassFlag, false);
+		SetBackCull(m_eRenderPassFlag, true);
 		SetClockwiseFront(m_eRenderPassFlag, false);
 		SetLineWidth(m_eRenderPassFlag, 1.f);
 		SetBlendEnable(m_eRenderPassFlag, true);

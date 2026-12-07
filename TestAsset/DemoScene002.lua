@@ -91,5 +91,10 @@ local elapsed = 0.0
 function on_update(dt)
 	elapsed = elapsed + dt
 	local spin = elapsed / 4 * math.pi
-	-- engine.camera.position(vec3(math.cos(spin) * 20,8,math.sin(spin)*20))
+	engine.camera.position(vec3(math.cos(spin) * 20,8,math.sin(spin)*20))
+	engine.node.eulerXYZ(light_0, vec3(-math.pi / 2, spin, 0))
+	engine.node.eulerXYZ(light_1, vec3(-math.pi / 2, spin, 0))
+	engine.node.eulerXYZ(light_2, vec3(-math.pi / 2, spin, 0))
+	engine.node.eulerXYZ(light_3, vec3(-math.pi / 2, spin, 0))
+	engine.node.eulerXYZ(light_4, vec3(-math.pi / 2, spin, 0))
 end
