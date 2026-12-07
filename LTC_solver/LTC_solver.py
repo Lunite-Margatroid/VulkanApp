@@ -10,6 +10,91 @@ def get_device():
     # 有 CUDA 就用 GPU，否则回退到 CPU
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+
+# 批量拟合：一次优化 P 个 (theta, alpha) 组合，充分利用 GPU
+# brdf: "ggx" | "phong"
+# thetas: [P] 弧度；alphas: [P]（phong 下作为 roughness，语义与单格拟合一致）
+# verbose / progress：每 log_every 步输出一次当前批次的平均 loss
+#   progress(step, total_steps, mean_loss) 供外部刷新进度与剩余时间估算
+# 返回 (M_inv [P, 3, 3] CPU, losses [P] CPU)
+def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 0.01, device = None,
+                  verbose = False, log_every = 1000, progress = None):
+    if brdf not in ("ggx", "phong"):
+        raise ValueError(f"未知 BRDF 类型: {brdf}")
+    if device is None:
+        device = get_device()
+    device = torch.device(device)
+    log_every = max(1, int(log_every))
+
+    thetas = torch.as_tensor(thetas, dtype = torch.float32, device = device).reshape(-1)
+    alphas = torch.as_tensor(alphas, dtype = torch.float32, device = device).reshape(-1)
+    if thetas.numel() != alphas.numel():
+        raise ValueError("thetas 与 alphas 的数量必须一致")
+    batch = thetas.numel()
+    if batch == 0:
+        return torch.zeros(0, 3, 3), torch.zeros(0)
+
+    # 视方向 [P, 3]
+    view_dirs = torch.stack(
+        [torch.sin(thetas), torch.zeros_like(thetas), torch.cos(thetas)],
+        dim = -1,
+    )
+
+    # 重要性采样只做一次：逐格采样后堆叠成 [P, n_samples, 3]
+    sampler = ggx_importance_sample if brdf == "ggx" else phong_importance_sample
+    target_pdf = ggx_pdf if brdf == "ggx" else phong_pdf
+    alpha_list = alphas.detach().cpu().tolist()
+    lights = torch.stack(
+        [sampler(n_samples, view_dirs[p], alpha_list[p], device) for p in range(batch)],
+        dim = 0,
+    )
+
+    # 目标分布 [P, n_samples]（每个格子使用自己的样本，pdf 函数在 [P] 维广播）
+    target_distribution = target_pdf(view_dirs[:, None, :], alphas[:, None], lights)
+
+    # 批量优化 M_inv [P, 3, 3]
+    M_inv = torch.eye(3, device = device).repeat(batch, 1, 1).requires_grad_(True)
+    optimizer = optim.SGD([M_inv], lr = lr)
+
+    # 与单格拟合相同的结构约束，在 [P] 维上广播
+    frozen_rows = torch.tensor([0, 1, 1, 2], device = device)
+    frozen_cols = torch.tensor([1, 0, 2, 1], device = device)
+
+    losses = torch.zeros(batch, device = device)
+    for step in range(n_steps):
+        optimizer.zero_grad()
+
+        M_inv_det = torch.linalg.det(M_inv)
+        # lights [P, n_samples, 3] @ M_inv [P, 3, 3]：按 P 配对做批量矩阵乘，结果 [P, n_samples, 3]
+        # det 扩成 [P, 1] 以便和 [P, n_samples] 的 cos_theta 广播
+        ltc_samples = ltc_pdf(M_inv, M_inv_det.unsqueeze(-1), lights)
+
+        # 每格独立的 L3 损失，求和后一次反向传播（各格梯度互不影响）
+        per_cell_loss = torch.norm(target_distribution - ltc_samples, p = 3, dim = -1)
+        loss = per_cell_loss.sum()
+
+        loss.backward()
+        optimizer.step()
+
+        # 投影回约束：被冻结的分量恒为 0，3行3列恒为 1
+        with torch.no_grad():
+            M_inv[:, frozen_rows, frozen_cols] = 0.0
+            M_inv[:, 2, 2] = 1.0
+
+        if step == n_steps - 1:
+            losses = per_cell_loss.detach().clone()
+
+        if (verbose or progress is not None) and ((step + 1) % log_every == 0 or step == n_steps - 1):
+            mean_loss = per_cell_loss.mean().item()
+            if verbose:
+                print(f"Step {step + 1}/{n_steps}, mean loss = {mean_loss:.6e}")
+            if progress is not None:
+                progress(step, n_steps, mean_loss)
+
+    # 返回 CPU 上的 M_inv / loss 方便下游使用
+    return M_inv.detach().cpu(), losses.cpu()
+
+
 def fit_ltc_matrix_ggx(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.01, device = None):
     '''
     拟合一个LTC（直接优化其 3x3 矩阵 M_inv）

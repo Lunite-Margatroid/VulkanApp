@@ -9,17 +9,21 @@ import torch.nn.functional as F
 # 右手系
 
 def phong_pdf(view_dir, roughness, light_dir):
-    roughness = max(roughness, 1e-5)
-    alpha = 2 / (roughness * roughness) - 2
+    # roughness 可以是标量或逐样本张量（批量拟合时每个格子有各自的 roughness）
+    roughness = torch.clamp(
+        torch.as_tensor(roughness, dtype = light_dir.dtype, device = light_dir.device),
+        min = 1e-5,
+    )
     # Phong 指数不能为负（roughness > 1 时）
-    alpha = max(alpha, 0.0)
+    alpha = torch.clamp(2 / (roughness * roughness) - 2, min = 0.0)
     # 半程向量
     half_dir = F.normalize(view_dir + light_dir)
     z_dir = light_dir.new_tensor([0.0,0.0,1.0])
-    VdotN = torch.inner(view_dir, z_dir)
-    LdotN = torch.inner(light_dir, z_dir)
-    HdotV = torch.inner(half_dir, view_dir)
-    HdotN = torch.clamp(torch.inner(half_dir, z_dir), min = 0.0)
+    # 显式乘加，兼容 [P, N, 3] 的批量广播
+    VdotN = torch.sum(view_dir * z_dir, dim = -1)
+    LdotN = torch.sum(light_dir * z_dir, dim = -1)
+    HdotV = torch.sum(half_dir * view_dir, dim = -1)
+    HdotN = torch.clamp(torch.sum(half_dir * z_dir, dim = -1), min = 0.0)
     NDF = (alpha + 2) / (2 * torch.pi) * (HdotN ** alpha)
     G = torch.min(torch.ones_like(LdotN), torch.min(2 * HdotN * VdotN / HdotV, 2 * HdotN * LdotN / HdotV))
     # 与 ggx_pdf 同量纲：返回 f_r * (n·l)
@@ -32,10 +36,11 @@ def ggx_pdf(view_dir, alpha, light_dir):
     # 半程向量
     half_dir = F.normalize(view_dir + light_dir)
     z_dir = light_dir.new_tensor([0.0,0.0,1.0])
-    HdotV = torch.inner(view_dir, half_dir)
-    HdotN = torch.inner(z_dir, half_dir)
-    LdotN = torch.inner(light_dir, z_dir)
-    VdotN = torch.inner(view_dir, z_dir)
+    # 显式乘加，兼容 [P, N, 3] 的批量广播
+    HdotV = torch.sum(view_dir * half_dir, dim = -1)
+    HdotN = torch.sum(z_dir * half_dir, dim = -1)
+    LdotN = torch.sum(light_dir * z_dir, dim = -1)
+    VdotN = torch.sum(view_dir * z_dir, dim = -1)
     NDF = alpha_2 / (torch.pi * ( HdotN ** 2 * (alpha_2 - 1) + 1)**2)
     G = torch.min(torch.ones_like(LdotN), torch.min(2 * HdotN * VdotN / HdotV, 2 * HdotN * LdotN / HdotV))
     #return NDF * G / (4 * LdotN * VdotN)
@@ -44,7 +49,8 @@ def ggx_pdf(view_dir, alpha, light_dir):
 # omega相当于light_dir
 def ltc_pdf(M_inv, M_inv_det, omega):
     omega_0 = torch.matmul(omega, M_inv)
-    cos_theta = torch.inner(omega_0.new_tensor([0.0,0.0,1.0]), omega_0)
+    # omega_0 的 z 分量即 (omega M^-1)·z，兼容批量形状
+    cos_theta = omega_0[..., 2]
     # (omega M^-1)·z <= 0 的方向不在 LTC 的支撑集内，密度为 0（不能为负）
     return torch.clamp(torch.abs(M_inv_det) * cos_theta / (torch.pi * torch.linalg.norm(omega_0, dim=-1) ** 4), min = 0.0)
     
