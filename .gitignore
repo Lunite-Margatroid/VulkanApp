@@ -2,5 +2,10 @@
 /doc/.$*
 /vendor
 
+/LTC_solver/__pycache__
+/LTC_solver/ltc_output
+/LTC_solver/*.png
+/LTC_solver/*.txt
+
 /*.bat
 *.ps1
