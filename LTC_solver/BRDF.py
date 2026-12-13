@@ -16,8 +16,8 @@ def phong_pdf(view_dir, roughness, light_dir):
     )
     # Phong 指数不能为负（roughness > 1 时）
     alpha = torch.clamp(2 / (roughness * roughness) - 2, min = 0.0)
-    # 半程向量
-    half_dir = F.normalize(view_dir + light_dir)
+    # 半程向量（显式指定 dim=-1，兼容 [P, N, 3] 的批量广播）
+    half_dir = F.normalize(view_dir + light_dir, dim = -1)
     z_dir = light_dir.new_tensor([0.0,0.0,1.0])
     # 显式乘加，兼容 [P, N, 3] 的批量广播
     VdotN = torch.sum(view_dir * z_dir, dim = -1)
@@ -33,8 +33,8 @@ def phong_pdf(view_dir, roughness, light_dir):
 # view_dir总是在z-x平面 x > 0
 def ggx_pdf(view_dir, alpha, light_dir):
     alpha_2 = alpha * alpha
-    # 半程向量
-    half_dir = F.normalize(view_dir + light_dir)
+    # 半程向量（显式指定 dim=-1，兼容 [P, N, 3] 的批量广播）
+    half_dir = F.normalize(view_dir + light_dir, dim = -1)
     z_dir = light_dir.new_tensor([0.0,0.0,1.0])
     # 显式乘加，兼容 [P, N, 3] 的批量广播
     HdotV = torch.sum(view_dir * half_dir, dim = -1)

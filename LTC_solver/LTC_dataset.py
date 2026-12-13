@@ -8,13 +8,13 @@
         alpha     = 1.0 - i / (h - 1)     0 <= i < h
         cos_theta = 1.0 - j / (w - 1)     0 <= j < w
 
-每个元素的四元组直接取求解器结构（M22 = 1）的四个自由分量:
+每个元素的四元组直接取求解器结构（M11 = 1）的四个自由分量:
     d0 = M_inv[0,0]    d1 = M_inv[0,2]
-    d2 = M_inv[1,1]    d3 = M_inv[2,0]
+    d2 = M_inv[2,0]    d3 = M_inv[2,2]
     写入顺序 d0, d1, d2, d3，重建方式:
         M_inv = [[d0, 0, d1],
-                 [0, d2, 0],
-                 [d3, 0, 1]]
+                 [0, 1, 0],
+                 [d2, 0, d3]]
 
 注意:
     - 网格端点的 alpha = 0 / cos_theta = 0 对应退化分布（目标为零 / 视线与表面平行），
@@ -43,7 +43,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HALF_MAX = float(np.finfo(np.float16).max)
 
 # 单位矩阵的编码: M_inv = [[1,0,0],[0,1,0],[0,0,1]]
-IDENTITY_ENCODING = (1.0, 0.0, 1.0, 0.0)
+IDENTITY_ENCODING = (1.0, 0.0, 0.0, 1.0)
 
 
 def parse_args():
@@ -85,14 +85,14 @@ def parse_args():
     return args
 
 
-# 把求解器坐标下的 M_inv 编码为四元组 (M00, M02, M11, M20)
+# 把求解器坐标下的 M_inv（结构 [[a,0,b],[0,1,0],[c,0,d]]）编码为四元组 (M00, M02, M20, M22)
 # 非有限或超出 float16 表示范围时返回 None
 def encode_m_inv(M_inv):
     values = (
         float(M_inv[0, 0]),
         float(M_inv[0, 2]),
-        float(M_inv[1, 1]),
         float(M_inv[2, 0]),
+        float(M_inv[2, 2]),
     )
     if not all(math.isfinite(value) and abs(value) <= HALF_MAX for value in values):
         return None
@@ -146,9 +146,10 @@ def main():
     print()
 
     # 数据块初始化为单位矩阵，保证未写入 / 拟合失败的格子仍是有效矩阵
+    # 编码顺序 (M00, M02, M20, M22)，单位矩阵对应 (1, 0, 0, 1)
     block = np.zeros((h, w, 4), dtype = np.float32)
     block[..., 0] = 1.0
-    block[..., 2] = 1.0
+    block[..., 3] = 1.0
 
     raw = np.zeros((h, w, 3, 3), dtype = np.float32)
     raw[...] = np.eye(3, dtype = np.float32)

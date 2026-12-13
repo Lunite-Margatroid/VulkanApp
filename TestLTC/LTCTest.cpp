@@ -105,13 +105,13 @@ glm::vec3 GetDirVec(uint32_t col, uint32_t row) {
 int main() {
 
 	{
-		std::ofstream outFile("./ggx_ltc_matrix.dat", std::ios::binary);
-		outFile.write(reinterpret_cast<const char*>(g_brx_ltc_lut_matrices), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
+		//std::ofstream outFile("./ggx_ltc_matrix.dat", std::ios::binary);
+		//outFile.write(reinterpret_cast<const char*>(g_brx_ltc_lut_matrices), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
 	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
 	{
-		std::ifstream inFile("./ggx_ltc_matrix.dat", std::ios::binary);
+		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128.dat", std::ios::binary);
 		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
