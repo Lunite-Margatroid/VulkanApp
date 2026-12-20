@@ -77,8 +77,9 @@ float GGX(const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir) {
 	return NDF * G / (4 * VdotN);
 }
 
-// 返回 pi * p，其中 p 是归一化的 LTC 密度：
+// 返回归一化的 LTC 密度 p：
 //   p(omega) = D0(M^-1 * omega / |M^-1 * omega|) * |M^-1| / |M^-1 * omega|^3, D0 = cos / pi
+//            = |M^-1| * (M^-1 * omega).z / (pi * |M^-1 * omega|^4)
 // 即 p 在整个球面上的积分为 1。拟合目标是 p ~= BRDF * cos(theta_l) / albedo。
 float LTC(const glm::mat3& M_inv, float M_inv_det, const glm::vec3& omega) {
 
@@ -86,7 +87,7 @@ float LTC(const glm::mat3& M_inv, float M_inv_det, const glm::vec3& omega) {
 	// 注意: GLM 1.0 起 vec3::length() 是静态函数，返回分量个数 (3)，不是模长!
 	// 模长要用自由函数 glm::length()
 	float len = std::max(glm::length(omega_0), 1e-5f);
-	return std::max(omega_0.z * std::abs(M_inv_det) / std::pow(len, 4.f), 0.f);
+	return std::max(omega_0.z * std::abs(M_inv_det) / (PI * std::pow(len, 4.f)), 0.f);
 }
 
 glm::vec3 GetDirVec(uint32_t col, uint32_t row) {
@@ -111,7 +112,7 @@ int main() {
 
 	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
 	{
-		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128.dat", std::ios::binary);
+		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128_importance_010.dat", std::ios::binary);
 		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
@@ -211,7 +212,7 @@ int main() {
 					double ggx_value = 0.0;
 					if (light_dir.z > 0)
 					{
-						ltc_value = static_cast<double>(LTC(M_inv, M_inv_det, light_dir)) / PI;
+						ltc_value = static_cast<double>(LTC(M_inv, M_inv_det, light_dir));
 						ggx_value = static_cast<double>(GGX(view_dir, alpha, light_dir)) / albedo;
 						l1_error += std::abs(ltc_value - ggx_value) * cos_elevation * dTheta * dPhi;
 					}

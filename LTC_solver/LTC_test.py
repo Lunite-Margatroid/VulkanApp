@@ -3,7 +3,7 @@
     1. 拟合得到的 3x3 LTC 矩阵 M_inv
     2. 拟合损失的最终值 L3
     3. 两张等距柱状投影（equirectangular）图：
-       一张是 BRDF 在球面上的分布（与拟合时的目标分布一致，即 f_r * (n·l)），
+       一张是 BRDF 在球面上的分布（与拟合时的目标分布一致，即 f_r * (n·l) 按方向反照率归一化），
        一张是拟合出的 LTC 在球面上的分布。
 
 用法：
@@ -19,6 +19,11 @@
 示例：
     python LTC_test.py ggx 0.5 0.7071
     python LTC_test.py phong 0.3 0.866 4096 20000 0.005 --log
+    python LTC_test.py ggx 0.5 0.7071 --loss uniform
+
+损失函数（--loss）：
+    importance  在目标 BRDF 波瓣内做重要性采样（默认）
+    uniform     在法线半球上均匀采样
 '''
 
 import argparse
@@ -33,8 +38,8 @@ matplotlib.use("Agg")  # 无窗口后端，直接保存图片
 import matplotlib.pyplot as plt
 from matplotlib import colormaps
 
-from BRDF import ggx_pdf, phong_pdf, ltc_pdf
-from LTC_solver import fit_ltc_matrix_ggx, fit_ltc_matrix_phong
+from BRDF import ggx_pdf, phong_pdf, ltc_pdf, directional_albedo
+from LTC_solver import fit_ltc_matrix_ggx, fit_ltc_matrix_phong, LOSS_TYPES
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,6 +55,8 @@ def parse_args():
     parser.add_argument("n_steps", type = int, nargs = "?", default = 10000, help = "优化步数（默认 10000）")
     parser.add_argument("lr", type = float, nargs = "?", default = 0.01, help = "学习率（默认 0.01）")
     parser.add_argument("--res", type = int, default = 512, help = "投影图宽度，高度为一半（默认 512）")
+    parser.add_argument("--loss", type = str.lower, choices = LOSS_TYPES, default = "importance",
+                        help = "损失函数：importance=BRDF 重要性采样（默认），uniform=半球均匀采样")
     parser.add_argument("--log", action = "store_true", help = "使用 log(1 + pdf) 显示，便于观察分布尾部")
     parser.add_argument("--out-dir", default = None, help = "输出目录（默认 <脚本目录>/ltc_output）")
     parser.add_argument("--device", default = None, help = "torch 设备，如 cuda / cpu（默认自动选择）")
@@ -153,19 +160,23 @@ def main():
     # 视方向位于 xz 平面，与 +z 法线的夹角为 theta（输入为 cos_theta，与 LTC_solver 内的约定一致）
     view_dir = torch.tensor([math.sin(theta_rad), 0.0, math.cos(theta_rad)], dtype = torch.float32)
 
-    # 目标分布与拟合时使用的 pdf 保持一致（f_r * (n·l)）
+    # 目标分布与拟合时保持一致：f_r * (n·l) 除以方向反照率（积分 1 的概率密度，与 LTC 密度同量级）
     if args.brdf == "ggx":
         fit_fn = fit_ltc_matrix_ggx
-        brdf_pdf_fn = lambda light_dir: ggx_pdf(view_dir, args.alpha, light_dir)
+        brdf_pdf_raw = lambda light_dir: ggx_pdf(view_dir, args.alpha, light_dir)
     else:
         fit_fn = fit_ltc_matrix_phong
-        brdf_pdf_fn = lambda light_dir: phong_pdf(view_dir, args.alpha, light_dir)
+        brdf_pdf_raw = lambda light_dir: phong_pdf(view_dir, args.alpha, light_dir)
+    albedo = directional_albedo(view_dir, args.alpha, args.brdf, device = device).cpu()
+    brdf_pdf_fn = lambda light_dir: brdf_pdf_raw(light_dir) / albedo
 
     print(f"[fit] brdf={args.brdf}, alpha={args.alpha:g}, cos_theta={args.cos_theta:g} "
-          f"(theta={theta_deg:.4g} deg), samples={args.n_samples}, steps={args.n_steps}, lr={args.lr:g}")
+          f"(theta={theta_deg:.4g} deg), samples={args.n_samples}, steps={args.n_steps}, lr={args.lr:g}, "
+          f"loss={args.loss}")
 
     try:
-        M_inv, loss = fit_fn(theta_rad, args.alpha, args.n_steps, args.n_samples, args.lr, device)
+        M_inv, loss = fit_fn(theta_rad, args.alpha, args.n_steps, args.n_samples, args.lr, device,
+                             loss_type = args.loss)
     except RuntimeError as exc:
         raise SystemExit(f"[error] 拟合失败（可尝试减小学习率）：{exc}")
 
@@ -175,6 +186,7 @@ def main():
     for row in M_inv:
         print("  [ " + "  ".join(f"{value: .8f}" for value in row.tolist()) + " ]")
     print(f"loss = {loss:.8e}")
+    print(f"directional albedo = {float(albedo):.8f}")
 
     # 拟合出的 LTC 分布（优化变量本身就是 M_inv）
     M_inv_det = torch.linalg.det(M_inv)
@@ -222,6 +234,7 @@ def main():
 
     with open(result_path, "w", encoding = "utf-8") as f:
         f.write(f"brdf: {args.brdf}\n")
+        f.write(f"loss_type: {args.loss}\n")
         f.write(f"alpha: {args.alpha:g}\n")
         f.write(f"cos_theta: {args.cos_theta:g}\n")
         f.write(f"theta_deg: {theta_deg:g}\n")
@@ -229,6 +242,7 @@ def main():
         f.write(f"n_steps: {args.n_steps}\n")
         f.write(f"lr: {args.lr:g}\n")
         f.write(f"loss: {loss:.10e}\n")
+        f.write(f"albedo: {float(albedo):.10f}\n")
         f.write("M_inv:\n")
         for row in M_inv.tolist():
             f.write("  [ " + "  ".join(f"{value: .8f}" for value in row) + " ]\n")

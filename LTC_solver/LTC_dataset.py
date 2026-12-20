@@ -27,6 +27,11 @@
 示例:
     python LTC_dataset.py ggx 16 16
     python LTC_dataset.py ggx 128 128 2048 10000 0.01 --batch-size 256
+    python LTC_dataset.py ggx 128 128 --loss uniform --out ltc_output/ggx_ltc_128x128_uniform.dat
+
+损失函数（--loss）:
+    importance  在目标 BRDF 波瓣内做重要性采样（默认）
+    uniform     在法线半球上均匀采样
 '''
 
 import argparse
@@ -37,7 +42,7 @@ import time
 import numpy as np
 import torch
 
-from LTC_solver import fit_ltc_batch, get_device
+from LTC_solver import fit_ltc_batch, get_device, LOSS_TYPES
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HALF_MAX = float(np.finfo(np.float16).max)
@@ -57,6 +62,8 @@ def parse_args():
     parser.add_argument("n_steps", type = int, nargs = "?", default = 10000, help = "每次拟合的优化步数（默认 10000）")
     parser.add_argument("lr", type = float, nargs = "?", default = 0.01, help = "学习率（默认 0.01）")
     parser.add_argument("--batch-size", type = int, default = 256, help = "一次并行优化的格子数量（默认 256，按显存调整）")
+    parser.add_argument("--loss", type = str.lower, choices = LOSS_TYPES, default = "importance",
+                        help = "损失函数：importance=BRDF 重要性采样（默认），uniform=半球均匀采样")
     parser.add_argument("--log-every", type = int, default = 1000, help = "每多少优化步刷新一次进度日志（默认 1000）")
     parser.add_argument("--out", default = None, help = "输出 .dat 路径（默认 <脚本目录>/ltc_output/<brdf>_ltc_<h>x<w>.dat）")
     parser.add_argument("--alpha-min", type = float, default = 1e-3, help = "拟合 alpha 的下限，避免端点 alpha=0 的退化分布（默认 1e-3）")
@@ -141,6 +148,7 @@ def main():
     print("alpha: 1.0 -> 0.0      cos_theta: 1.0 -> 0.0")
     print(f"fit: n_samples={args.n_samples}, n_steps={args.n_steps}, lr={args.lr:g}, "
           f"batch_size={args.batch_size}, device={device}")
+    print(f"loss: {args.loss}")
     print(f"clamp: alpha >= {args.alpha_min:g}, cos_theta >= {args.cos_min:g} (仅用于拟合)")
     print(f"total cells: {total}   chunks: {num_chunks}")
     print()
@@ -196,6 +204,7 @@ def main():
             device = device,
             log_every = args.log_every,
             progress = progress_cb,
+            loss_type = args.loss,
         )
         print()  # 结束本批的进度行
         loss_numpy = loss_batch.numpy()
@@ -240,6 +249,7 @@ def main():
             alpha = alphas_axis.astype(np.float32),
             cos_theta = cos_axis.astype(np.float32),
             brdf = np.array(args.brdf),
+            loss_type = np.array(args.loss),
         )
 
     elapsed_total = time.time() - start_time
