@@ -21,9 +21,15 @@
     python LTC_test.py phong 0.3 0.866 4096 20000 0.005 --log
     python LTC_test.py ggx 0.5 0.7071 --loss uniform
 
-损失函数（--loss）：
-    importance  在目标 BRDF 波瓣内做重要性采样（默认）
-    uniform     在法线半球上均匀采样
+损失函数（--loss，两者都估计球面误差积分 ∫_sphere |t - p|^3 dω）：
+    importance  目标 BRDF 重要性采样与球面均匀采样的混合提议（默认）
+    uniform     整个球面（含下半球）均匀采样
+
+收敛早停（可选，默认关闭，不指定 --early-stop-tol 时跑满 n_steps）：
+    每 --early-stop-interval 步记录一次平均 loss，取最近 --early-stop-patience + 1 个
+    检查点作为窗口；窗口内净相对下降与波动幅度（(max - min) / mean）都小于
+    --early-stop-tol 时判定收敛并提前结束。
+    示例：python LTC_test.py ggx 0.5 0.7071 --early-stop-tol 1e-4
 '''
 
 import argparse
@@ -39,7 +45,8 @@ import matplotlib.pyplot as plt
 from matplotlib import colormaps
 
 from BRDF import ggx_pdf, phong_pdf, ltc_pdf, directional_albedo
-from LTC_solver import fit_ltc_matrix_ggx, fit_ltc_matrix_phong, LOSS_TYPES
+from LTC_solver import (fit_ltc_matrix_ggx, fit_ltc_matrix_phong, LOSS_TYPES,
+                        EARLY_STOP_INTERVAL_DEFAULT, EARLY_STOP_PATIENCE_DEFAULT)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -56,11 +63,19 @@ def parse_args():
     parser.add_argument("lr", type = float, nargs = "?", default = 0.01, help = "学习率（默认 0.01）")
     parser.add_argument("--res", type = int, default = 512, help = "投影图宽度，高度为一半（默认 512）")
     parser.add_argument("--loss", type = str.lower, choices = LOSS_TYPES, default = "importance",
-                        help = "损失函数：importance=BRDF 重要性采样（默认），uniform=半球均匀采样")
+                        help = "损失函数：importance=混合提议采样（默认），uniform=全球面均匀采样")
     parser.add_argument("--log", action = "store_true", help = "使用 log(1 + pdf) 显示，便于观察分布尾部")
     parser.add_argument("--out-dir", default = None, help = "输出目录（默认 <脚本目录>/ltc_output）")
     parser.add_argument("--device", default = None, help = "torch 设备，如 cuda / cpu（默认自动选择）")
     parser.add_argument("--seed", type = int, default = None, help = "随机种子（可选，便于复现）")
+    parser.add_argument("--early-stop-tol", type = float, default = None,
+                        help = "收敛早停阈值：窗口内平均 loss 的净相对下降与波动幅度都小于该值时判定收敛"
+                               "（默认不启用，建议 1e-4）")
+    parser.add_argument("--early-stop-patience", type = int, default = EARLY_STOP_PATIENCE_DEFAULT,
+                        help = f"收敛判定窗口包含的检查间隔数，窗口长 patience+1 个检查点"
+                               f"（默认 {EARLY_STOP_PATIENCE_DEFAULT}，需配合 --early-stop-tol）")
+    parser.add_argument("--early-stop-interval", type = int, default = EARLY_STOP_INTERVAL_DEFAULT,
+                        help = f"每多少步检查一次收敛（默认 {EARLY_STOP_INTERVAL_DEFAULT}，需配合 --early-stop-tol）")
     args = parser.parse_args()
 
     if args.alpha <= 0:
@@ -75,6 +90,12 @@ def parse_args():
         parser.error("学习率必须大于 0")
     if args.res < 16:
         parser.error("--res 至少为 16")
+    if args.early_stop_tol is not None and args.early_stop_tol <= 0:
+        parser.error("--early-stop-tol 必须大于 0")
+    if args.early_stop_patience <= 0:
+        parser.error("--early-stop-patience 必须大于 0")
+    if args.early_stop_interval <= 0:
+        parser.error("--early-stop-interval 必须大于 0")
     return args
 
 
@@ -172,11 +193,15 @@ def main():
 
     print(f"[fit] brdf={args.brdf}, alpha={args.alpha:g}, cos_theta={args.cos_theta:g} "
           f"(theta={theta_deg:.4g} deg), samples={args.n_samples}, steps={args.n_steps}, lr={args.lr:g}, "
-          f"loss={args.loss}")
+          f"loss={args.loss}, "
+          f"early_stop={f'tol={args.early_stop_tol:g}' if args.early_stop_tol is not None else 'off'}")
 
     try:
         M_inv, loss = fit_fn(theta_rad, args.alpha, args.n_steps, args.n_samples, args.lr, device,
-                             loss_type = args.loss)
+                             loss_type = args.loss,
+                             early_stop_tol = args.early_stop_tol,
+                             early_stop_patience = args.early_stop_patience,
+                             early_stop_interval = args.early_stop_interval)
     except RuntimeError as exc:
         raise SystemExit(f"[error] 拟合失败（可尝试减小学习率）：{exc}")
 
@@ -241,6 +266,10 @@ def main():
         f.write(f"n_samples: {args.n_samples}\n")
         f.write(f"n_steps: {args.n_steps}\n")
         f.write(f"lr: {args.lr:g}\n")
+        if args.early_stop_tol is not None:
+            f.write(f"early_stop_tol: {args.early_stop_tol:g}\n")
+            f.write(f"early_stop_patience: {args.early_stop_patience}\n")
+            f.write(f"early_stop_interval: {args.early_stop_interval}\n")
         f.write(f"loss: {loss:.10e}\n")
         f.write(f"albedo: {float(albedo):.10f}\n")
         f.write("M_inv:\n")

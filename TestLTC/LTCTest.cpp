@@ -91,7 +91,7 @@ float LTC(const glm::mat3& M_inv, float M_inv_det, const glm::vec3& omega) {
 }
 
 glm::vec3 GetDirVec(uint32_t col, uint32_t row) {
-	float phi = static_cast<float>(col) / IMG_WIDTH * 2 * PI - PI;
+	float phi = static_cast<float>(col) / IMG_WIDTH * 2 * PI;
 	float theta = -(static_cast<float>(row) - IMG_HEIGHT / 2) / IMG_HEIGHT * PI;
 
 	float x = std::cos(phi) * std::cos(theta);
@@ -112,7 +112,7 @@ int main() {
 
 	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
 	{
-		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128_importance_010.dat", std::ios::binary);
+		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128_importance_013.dat", std::ios::binary);
 		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 

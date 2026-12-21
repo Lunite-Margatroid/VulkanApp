@@ -29,9 +29,14 @@
     python LTC_dataset.py ggx 128 128 2048 10000 0.01 --batch-size 256
     python LTC_dataset.py ggx 128 128 --loss uniform --out ltc_output/ggx_ltc_128x128_uniform.dat
 
-损失函数（--loss）:
-    importance  在目标 BRDF 波瓣内做重要性采样（默认）
-    uniform     在法线半球上均匀采样
+损失函数（--loss，两者都估计球面误差积分 ∫_sphere |t - p|^3 dω）:
+    importance  目标 BRDF 重要性采样与球面均匀采样的混合提议（默认）
+    uniform     整个球面（含下半球）均匀采样
+
+收敛早停（可选，默认关闭，不指定 --early-stop-tol 时跑满 n_steps）:
+    每 --early-stop-interval 步记录一次批平均 loss，取最近 --early-stop-patience + 1 个
+    检查点作为窗口；窗口内净相对下降与波动幅度（(max - min) / mean）都小于
+    --early-stop-tol 时判定该批已收敛并提前结束。示例：--early-stop-tol 1e-4
 '''
 
 import argparse
@@ -42,7 +47,8 @@ import time
 import numpy as np
 import torch
 
-from LTC_solver import fit_ltc_batch, get_device, LOSS_TYPES
+from LTC_solver import (fit_ltc_batch, get_device, LOSS_TYPES,
+                        EARLY_STOP_INTERVAL_DEFAULT, EARLY_STOP_PATIENCE_DEFAULT)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 HALF_MAX = float(np.finfo(np.float16).max)
@@ -63,7 +69,7 @@ def parse_args():
     parser.add_argument("lr", type = float, nargs = "?", default = 0.01, help = "学习率（默认 0.01）")
     parser.add_argument("--batch-size", type = int, default = 256, help = "一次并行优化的格子数量（默认 256，按显存调整）")
     parser.add_argument("--loss", type = str.lower, choices = LOSS_TYPES, default = "importance",
-                        help = "损失函数：importance=BRDF 重要性采样（默认），uniform=半球均匀采样")
+                        help = "损失函数：importance=混合提议采样（默认），uniform=全球面均匀采样")
     parser.add_argument("--log-every", type = int, default = 1000, help = "每多少优化步刷新一次进度日志（默认 1000）")
     parser.add_argument("--out", default = None, help = "输出 .dat 路径（默认 <脚本目录>/ltc_output/<brdf>_ltc_<h>x<w>.dat）")
     parser.add_argument("--alpha-min", type = float, default = 1e-3, help = "拟合 alpha 的下限，避免端点 alpha=0 的退化分布（默认 1e-3）")
@@ -71,6 +77,14 @@ def parse_args():
     parser.add_argument("--device", default = None, help = "torch 设备，如 cuda / cpu（默认自动选择）")
     parser.add_argument("--seed", type = int, default = None, help = "随机种子（可选；每批使用 seed + 批次首格索引）")
     parser.add_argument("--no-raw", action = "store_true", help = "不保存原始 M_inv / loss 的 npz 附带文件")
+    parser.add_argument("--early-stop-tol", type = float, default = None,
+                        help = "收敛早停阈值：窗口内批平均 loss 的净相对下降与波动幅度都小于该值时判定收敛"
+                               "（默认不启用，建议 1e-4）")
+    parser.add_argument("--early-stop-patience", type = int, default = EARLY_STOP_PATIENCE_DEFAULT,
+                        help = f"收敛判定窗口包含的检查间隔数，窗口长 patience+1 个检查点"
+                               f"（默认 {EARLY_STOP_PATIENCE_DEFAULT}，需配合 --early-stop-tol）")
+    parser.add_argument("--early-stop-interval", type = int, default = EARLY_STOP_INTERVAL_DEFAULT,
+                        help = f"每多少步检查一次收敛（默认 {EARLY_STOP_INTERVAL_DEFAULT}，需配合 --early-stop-tol）")
     args = parser.parse_args()
 
     if args.h < 2 or args.w < 2:
@@ -89,6 +103,12 @@ def parse_args():
         parser.error("--alpha-min 必须大于 0")
     if not 0.0 < args.cos_min <= 1.0:
         parser.error("--cos-min 必须在 (0, 1] 之间")
+    if args.early_stop_tol is not None and args.early_stop_tol <= 0:
+        parser.error("--early-stop-tol 必须大于 0")
+    if args.early_stop_patience <= 0:
+        parser.error("--early-stop-patience 必须大于 0")
+    if args.early_stop_interval <= 0:
+        parser.error("--early-stop-interval 必须大于 0")
     return args
 
 
@@ -149,6 +169,11 @@ def main():
     print(f"fit: n_samples={args.n_samples}, n_steps={args.n_steps}, lr={args.lr:g}, "
           f"batch_size={args.batch_size}, device={device}")
     print(f"loss: {args.loss}")
+    if args.early_stop_tol is not None:
+        print(f"early stop: tol={args.early_stop_tol:g}, patience={args.early_stop_patience}, "
+              f"interval={args.early_stop_interval} steps")
+    else:
+        print("early stop: off")
     print(f"clamp: alpha >= {args.alpha_min:g}, cos_theta >= {args.cos_min:g} (仅用于拟合)")
     print(f"total cells: {total}   chunks: {num_chunks}")
     print()
@@ -205,6 +230,9 @@ def main():
             log_every = args.log_every,
             progress = progress_cb,
             loss_type = args.loss,
+            early_stop_tol = args.early_stop_tol,
+            early_stop_patience = args.early_stop_patience,
+            early_stop_interval = args.early_stop_interval,
         )
         print()  # 结束本批的进度行
         loss_numpy = loss_batch.numpy()

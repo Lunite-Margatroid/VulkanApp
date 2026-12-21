@@ -4,14 +4,22 @@ import torch
 import torch.optim as optim
 
 from BRDF import (phong_pdf, ggx_pdf, ltc_pdf, ggx_importance_sample, phong_importance_sample,
-                  hemisphere_uniform_sample, directional_albedo)
+                  ggx_importance_density, phong_importance_density, sphere_uniform_sample,
+                  directional_albedo)
 
-# 损失函数类型：
-#   "importance": 在目标 BRDF 波瓣内做重要性采样（GGX VNDF / Phong），在样本方向上比较 pdf
-#   "uniform":    在法线半球上均匀采样，在均匀分布的方向上比较 pdf
+# 损失函数类型（两者估计同一个球面误差积分 ∫_sphere |t - p|^3 dω，区别只在采样与加权方式）：
+#   "importance": 防守式混合提议分布（balance heuristic）：一半样本来自目标 BRDF 波瓣内的
+#                 提议分布 q_s（GGX VNDF / Phong），一半来自整个球面的均匀分布；按
+#                 w = 1 / (q_mix·N) 加权，q_mix = 0.5·q_s + 0.5/(4π) >= 1/(8π) 使权重有上界。
+#                 波瓣内分辨率高（小 alpha 也能拟合），同时覆盖下半球（能看见泄漏/伪解）
+#   "uniform":    整个球面（含下半球）均匀采样，按 w = 4π / N 加权
 # 注意：uniform 采样在小 alpha 时波瓣内几乎采不到样本（期望样本数 ~ N·alpha²），目标在样本上
 # 恒为 0，拟合结果没有意义；小粗糙度请使用 importance（默认）
 LOSS_TYPES = ("importance", "uniform")
+
+# 收敛早停：默认每多少步检查一次、判定窗口包含多少个检查间隔（窗口长度 = patience + 1）
+EARLY_STOP_INTERVAL_DEFAULT = 200
+EARLY_STOP_PATIENCE_DEFAULT = 3
 
 # 几何参数化（见 compose_ltc_m_inv_geo）下角度偏离的上限（弧度）：
 #   m = (χ + ψ) / 2 相对镜面方向 θ 的偏离上限 ANGLE_MAIN_LIMIT
@@ -27,6 +35,15 @@ LOSS_TYPES = ("importance", "uniform")
 # 上下限之外仍有充足余量（大 alpha 格子的最优角度偏离 χ: ~-44°、ψ: ~-76° 均在界内）
 ANGLE_MAIN_LIMIT = math.radians(55.0)
 ANGLE_HALF_DIFF_LIMIT = math.radians(25.0)
+
+# 支撑边界下界（掠射角伪解约束）：
+# LTC 的支撑半空间 {b ω_x + d_ ω_z > 0} 的中心方向为 (-sinψ, 0, cosψ)，在视线同侧的边界位于
+# 地平线上方 ψ 处。大入射角（θ 大）时若不约束，拟合会把 ψ 压得很低（支撑边界逼近目标波瓣），
+# 在法线对称方向上产生异常的伪贡献（例如 alpha=0.4, cosθ=0.125 时 ψ 被压到 ~9°）。
+# 要求 ψ >= ψ_min(θ) = clamp(θ - 55°, 0, 35°)：支撑边界至少不低于视线同侧地平线上方 ψ_min，
+# 在 (m, d) 几何参数空间里是线性约束 m - d >= ψ_min，由 project_psi_min_ 投影保证。
+ANGLE_PSI_MIN_OFFSET = math.radians(55.0)
+ANGLE_PSI_MIN_MAX = math.radians(35.0)
 
 def get_device():
     # 有 CUDA 就用 GPU，否则回退到 CPU
@@ -81,23 +98,69 @@ def compose_ltc_m_inv_geo(params, thetas):
     return compose_ltc_m_inv(torch.stack([a, b, c, d_], dim = -1))
 
 
+# 支撑边界下界投影（in-place，需要在 torch.no_grad() 下调用，优化器 step 之后）：
+# 保证 ψ = m - d >= ψ_min(θ) = clamp(θ - 55°, 0, 35°)（见 ANGLE_PSI_MIN_* 常量）。
+# 在 (m, d) 空间做欧氏投影到可行域 {|m - θ| <= ANGLE_MAIN_LIMIT, |d| <= ANGLE_HALF_DIFF_LIMIT,
+# m - d >= ψ_min}：违反约束时投影点必落在约束边 m - d = ψ_min 与框约束的交线段上，
+# 用 d = m - ψ_min 参数化后该线段为 m ∈ [L, R]：
+#     L = max(θ - A, ψ_min - D),  R = min(θ + A, ψ_min + D)
+# 距离最小化即把约束边上的无约束投影点 m_p = (m + d + ψ_min)/2 截断到 [L, R]，d = m - ψ_min。
+# 最后反解 tanh 写回 raw 参数（比例钳到 1 - 1e-6 避免 atanh(±1) = ±inf）。
+# 初值 u = v = 0 给出 ψ = θ >= ψ_min(θ)（ψ_min <= θ 恒成立），因此初值必在可行域内。
+def project_psi_min_(params, thetas):
+    u, v = params[:, 2], params[:, 3]
+    m = thetas + ANGLE_MAIN_LIMIT * torch.tanh(u)
+    d = ANGLE_HALF_DIFF_LIMIT * torch.tanh(v)
+    psi_min = torch.clamp(thetas - ANGLE_PSI_MIN_OFFSET, min = 0.0, max = ANGLE_PSI_MIN_MAX)
+    violate = (m - d) < psi_min
+
+    m_p = 0.5 * (m + d + psi_min)
+    m_lo = torch.maximum(thetas - ANGLE_MAIN_LIMIT, psi_min - ANGLE_HALF_DIFF_LIMIT)
+    m_hi = torch.minimum(thetas + ANGLE_MAIN_LIMIT, psi_min + ANGLE_HALF_DIFF_LIMIT)
+    m_new = torch.clamp(m_p, m_lo, m_hi)
+    d_new = m_new - psi_min
+
+    # 反解 raw 参数（比例上限 1 - 1e-6：float32 下 atanh(1) = inf）
+    ratio_limit = 1.0 - 1e-6
+    u_new = torch.atanh(torch.clamp((m_new - thetas) / ANGLE_MAIN_LIMIT, -ratio_limit, ratio_limit))
+    v_new = torch.atanh(torch.clamp(d_new / ANGLE_HALF_DIFF_LIMIT, -ratio_limit, ratio_limit))
+
+    params[:, 2] = torch.where(violate, u_new, u)
+    params[:, 3] = torch.where(violate, v_new, v)
+
+
 # 批量拟合：一次优化 P 个 (theta, alpha) 组合，充分利用 GPU
 # brdf: "ggx" | "phong"
-# loss_type: "importance" | "uniform"，见 LOSS_TYPES
+# loss_type: "importance" | "uniform"，见 LOSS_TYPES；损失值为球面 L3 误差 (∫_sphere |t - p|^3 dω)^(1/3)
+# 约束：几何参数化的角度/正性约束之外，还要求支撑边界 ψ >= clamp(θ - 55°, 0, 35°)（project_psi_min_）
 # thetas: [P] 弧度；alphas: [P]（phong 下作为 roughness，语义与单格拟合一致）
 # verbose / progress：每 log_every 步输出一次当前批次的平均 loss
 #   progress(step, total_steps, mean_loss) 供外部刷新进度与剩余时间估算
+# 收敛早停（可选）：early_stop_tol 为 None 时关闭，跑满 n_steps；
+#   给定 early_stop_tol 时每 early_stop_interval 步记录一次批平均 loss，取最近
+#   early_stop_patience + 1 个检查点（跨越 early_stop_patience 个间隔）作为窗口：
+#     净相对下降 (first - last) / first < early_stop_tol
+#     且窗口内相对波动 (max - min) / mean < early_stop_tol
+#   时判定收敛并提前结束本批优化。
+#   同时要求“不再下降”和“波动很小”：小 alpha 在较大学习率下 loss 会剧烈震荡，
+#   只看不再下降容易把震荡误判为收敛，停在不该停的位置。
 # 返回 (M_inv [P, 3, 3] CPU, losses [P] CPU)
 def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 0.01, device = None,
-                  verbose = False, log_every = 1000, progress = None, loss_type = "importance"):
+                  verbose = False, log_every = 1000, progress = None, loss_type = "importance",
+                  early_stop_tol = None, early_stop_patience = EARLY_STOP_PATIENCE_DEFAULT,
+                  early_stop_interval = EARLY_STOP_INTERVAL_DEFAULT):
     if brdf not in ("ggx", "phong"):
         raise ValueError(f"未知 BRDF 类型: {brdf}")
     if loss_type not in LOSS_TYPES:
         raise ValueError(f"未知损失函数类型: {loss_type}")
+    if early_stop_tol is not None and early_stop_tol <= 0:
+        raise ValueError("early_stop_tol 必须大于 0（不启用请传 None）")
     if device is None:
         device = get_device()
     device = torch.device(device)
     log_every = max(1, int(log_every))
+    early_stop_patience = max(1, int(early_stop_patience))
+    early_stop_interval = max(1, int(early_stop_interval))
 
     thetas = torch.as_tensor(thetas, dtype = torch.float32, device = device).reshape(-1)
     alphas = torch.as_tensor(alphas, dtype = torch.float32, device = device).reshape(-1)
@@ -113,38 +176,49 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
         dim = -1,
     )
 
-    # 采样只做一次，所有优化步复用同一组方向
+    # 采样只做一次，所有优化步复用同一组方向与积分权重
+    # 损失为球面 L3 误差 ||t - p||_3 = (∫_sphere |t - p|^3 dω)^(1/3)，t 为归一化目标密度、
+    # p 为 LTC 密度；积分用加权样本和估计，权重 sample_weights 满足 ∫ f dω ~= sum(w_i f_i)
     target_pdf = ggx_pdf if brdf == "ggx" else phong_pdf
+    n_total = 2 * n_samples
     if loss_type == "importance":
-        # 重要性采样：逐格在目标 BRDF 波瓣内采样后堆叠成 [P, n_samples, 3]
+        # 防守式混合提议分布（balance heuristic）：
+        #   一半样本来自目标 BRDF 波瓣内的提议分布 q_s，一半来自全球面均匀分布 1/(4π)，
+        #   每个样本按 q_mix = 0.5·q_s + 0.5/(4π) 计权（w = 1/(q_mix·N)，两类样本同一公式）。
+        #   q_mix >= 1/(8π) 给出权重上界，不会出现 1/q_s 在提议密度尾部发散的问题；
+        #   估计量是 ∫ |t - p|^3 dω 的无偏估计（每格样本各自独立生成，[P, n_total, 3]）
         sampler = ggx_importance_sample if brdf == "ggx" else phong_importance_sample
+        density_fn = ggx_importance_density if brdf == "ggx" else phong_importance_density
         alpha_list = alphas.detach().cpu().tolist()
-        lights = torch.stack(
+        lights_importance = torch.stack(
             [sampler(n_samples, view_dirs[p], alpha_list[p], device) for p in range(batch)],
             dim = 0,
         )
+        lights_uniform = sphere_uniform_sample(n_samples, device).unsqueeze(0).expand(batch, -1, -1)
+        lights = torch.cat([lights_importance, lights_uniform], dim = 1)
+        q_importance = density_fn(view_dirs[:, None, :], alphas[:, None], lights_importance)
+        q_uniform = density_fn(view_dirs[:, None, :], alphas[:, None], lights_uniform)
+        q_mix = 0.5 * torch.cat([q_importance, q_uniform], dim = 1) + 0.5 / (4.0 * math.pi)
+        sample_weights = 1.0 / (q_mix * n_total)
     else:
-        # 半球均匀采样：方向与 BRDF 无关，整批共用同一组方向并广播成 [P, n_samples, 3]
-        lights = hemisphere_uniform_sample(n_samples, device).unsqueeze(0).expand(batch, -1, -1)
+        # 全球面均匀采样：方向与 BRDF 无关，整批共用同一组方向并广播成 [P, n_total, 3]
+        lights = sphere_uniform_sample(n_total, device).unsqueeze(0).expand(batch, -1, -1)
+        sample_weights = torch.full((batch, n_total), 4.0 * math.pi / n_total, device = device)
 
-    # 目标分布 [P, n_samples]（每个格子使用自己的样本，pdf 函数在 [P] 维广播）
+    # 目标分布 [P, n_total]（每个格子使用自己的样本，pdf 函数在 [P] 维广播）
+    # 下半球目标恒为 0：ggx_pdf / phong_pdf 只在上半球有定义（下半球返回负值），需屏蔽
     target_distribution = target_pdf(view_dirs[:, None, :], alphas[:, None], lights)
+    target_distribution = torch.where(
+        lights[..., 2] > 0.0,
+        target_distribution.clamp(min = 0.0),
+        torch.zeros_like(target_distribution),
+    )
 
     # LTC 密度在球面上积分恒为 1，而 f_r·(n·l) 的积分是方向反照率 E ≤ 1，
     # 要把目标除以 E 归一化成概率密度后再与 LTC 比较（f_r·(n·l) / E ~= LTC 密度），
     # 否则两者量级天然差 1/E 倍，逼近时 LTC 会被迫摊平变形
     albedo = torch.clamp(directional_albedo(view_dirs, alphas, brdf, device = device), min = 1e-6)  # [P]
     target_distribution = target_distribution / albedo.unsqueeze(-1)
-
-    # 下半球也纳入损失：目标分布在下半球恒为 0，只在上半球比较时 LTC 可以把大部分质量
-    # 埋到地平线以下（掠射/大粗糙度下的伪解），因此追加一组下半球均匀方向并令目标为 0
-    lower = hemisphere_uniform_sample(n_samples, device)
-    lower = torch.stack([lower[..., 0], lower[..., 1], -lower[..., 2]], dim = -1)
-    lights = torch.cat([lights, lower.unsqueeze(0).expand(batch, -1, -1)], dim = 1)
-    target_distribution = torch.cat(
-        [target_distribution, torch.zeros_like(target_distribution)],
-        dim = 1,
-    )
 
     # 初始化（近镜面极限的解析初值，u = v = 0 即 χ = ψ = θ，M_inv = R_y(-θ) diag(W, 1, λ)）：
     # 小 alpha 时 GGX 波瓣在 slope 空间的半高宽分别为 2·0.6436α（面内 t 方向）与
@@ -170,6 +244,12 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
     # 几个百分点降到 1% 左右（收敛到重要性采样目标本身 ~ 1/sqrt(N) 的采样噪声水平）
     lr_decay_step = int(n_steps * 0.6)
 
+    # 早停状态：记录最近 early_stop_patience + 1 个检查点的批平均 loss
+    # （采样方向固定，loss 是确定值：既不再下降、波动又很小即说明已收敛）
+    early_stop_enabled = early_stop_tol is not None
+    loss_history = []
+    history_size = early_stop_patience + 1
+
     for step in range(n_steps):
         if step == lr_decay_step:
             for group in optimizer.param_groups:
@@ -183,8 +263,10 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
         # det 扩成 [P, 1] 以便和 [P, n_samples] 的 cos_theta 广播
         ltc_samples = ltc_pdf(M_inv, M_inv_det.unsqueeze(-1), lights)
 
-        # 每格独立的 L3 损失，求和后一次反向传播（各格梯度互不影响）
-        per_cell_loss = torch.norm(target_distribution - ltc_samples, p = 3, dim = -1)
+        # 每格独立的球面 L3 损失 (∫_sphere |t - p|^3 dω)^(1/3)，求和后一次反向传播（各格梯度互不影响）
+        # clamp_min 只防止全零时的 0^(1/3) 求导产生 NaN
+        per_cell_loss = (sample_weights * (target_distribution - ltc_samples).abs().pow(3)).sum(
+            dim = -1).clamp_min(1e-30).pow(1.0 / 3.0)
         loss = per_cell_loss.sum()
 
         loss.backward()
@@ -196,25 +278,50 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
             params[:, 1].clamp_(-25.0, 6.0)
             params[:, 2].clamp_(-12.0, 12.0)
             params[:, 3].clamp_(-12.0, 12.0)
+            # 支撑边界下界 ψ >= ψ_min(θ)：投影回可行域（见 ANGLE_PSI_MIN_* / project_psi_min_）
+            project_psi_min_(params, thetas)
 
-        if (verbose or progress is not None) and ((step + 1) % log_every == 0 or step == n_steps - 1):
+        log_now = (verbose or progress is not None) and ((step + 1) % log_every == 0 or step == n_steps - 1)
+        check_now = early_stop_enabled and (step + 1) % early_stop_interval == 0
+        if log_now or check_now:
             mean_loss = per_cell_loss.mean().item()
-            if verbose:
-                print(f"Step {step + 1}/{n_steps}, mean loss = {mean_loss:.6e}")
-            if progress is not None:
-                progress(step, n_steps, mean_loss)
+            if log_now:
+                if verbose:
+                    print(f"Step {step + 1}/{n_steps}, mean loss = {mean_loss:.6e}")
+                if progress is not None:
+                    progress(step, n_steps, mean_loss)
+            if check_now:
+                loss_history.append(mean_loss)
+                if len(loss_history) > history_size:
+                    loss_history.pop(0)
+                if len(loss_history) == history_size:
+                    first, last = loss_history[0], loss_history[-1]
+                    scale = max(abs(sum(loss_history) / history_size), 1e-12)
+                    rel_drop = (first - last) / max(abs(first), 1e-12)
+                    rel_range = (max(loss_history) - min(loss_history)) / scale
+                    # 净下降小且波动小才算收敛（震荡期的 loss 可能看似没有下降）
+                    if rel_drop < early_stop_tol and rel_range < early_stop_tol:
+                        if verbose:
+                            print(f"Converged at step {step + 1}/{n_steps} "
+                                  f"(mean loss = {mean_loss:.6e}), early stop.")
+                        if progress is not None and not log_now:
+                            progress(step, n_steps, mean_loss)
+                        break
 
-    # 用收敛后的参数重算最终 M_inv 与每格 L3 损失，返回 CPU 上的结果方便下游使用
+    # 用收敛后的参数重算最终 M_inv 与每格球面 L3 损失，返回 CPU 上的结果方便下游使用
     with torch.no_grad():
         M_inv_final = compose_ltc_m_inv_geo(params, thetas)
         M_inv_det_final = torch.linalg.det(M_inv_final)
         ltc_final = ltc_pdf(M_inv_final, M_inv_det_final.unsqueeze(-1), lights)
-        losses = torch.norm(target_distribution - ltc_final, p = 3, dim = -1)
+        losses = (sample_weights * (target_distribution - ltc_final).abs().pow(3)).sum(
+            dim = -1).clamp_min(1e-30).pow(1.0 / 3.0)
     return M_inv_final.detach().cpu(), losses.cpu()
 
 
 def fit_ltc_matrix_ggx(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.01, device = None,
-                       loss_type = "importance"):
+                       loss_type = "importance", early_stop_tol = None,
+                       early_stop_patience = EARLY_STOP_PATIENCE_DEFAULT,
+                       early_stop_interval = EARLY_STOP_INTERVAL_DEFAULT):
     '''
     拟合一个LTC（直接优化其 3x3 矩阵 M_inv）
     一个LTC(线性变换的余弦分布)由 M_inv 定义，M_inv 固定为结构
@@ -222,9 +329,10 @@ def fit_ltc_matrix_ggx(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.0
          [0, 1, 0],
          [c, 0, d]]
     返回优化后的 M_inv
-    损失函数的采样方式由 loss_type 选择：
-      "importance" 在 GGX BRDF 波瓣内做重要性采样
-      "uniform"    在法线半球上均匀采样
+    损失函数（球面 L3 误差 (∫_sphere |t - p|^3 dω)^(1/3)）的采样方式由 loss_type 选择：
+      "importance" 目标 BRDF 重要性采样与球面均匀采样的混合提议（balance heuristic）
+      "uniform"    整个球面（含下半球）均匀采样
+    收敛早停参数 early_stop_* 见 fit_ltc_batch（early_stop_tol 为 None 时关闭）
     （批大小为 1 复用批量优化）
     '''
 
@@ -232,6 +340,8 @@ def fit_ltc_matrix_ggx(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.0
         "ggx", [theta], [alpha],
         n_steps = n_steps, n_samples = n_samples, lr = lr, device = device,
         verbose = True, log_every = 1000, loss_type = loss_type,
+        early_stop_tol = early_stop_tol, early_stop_patience = early_stop_patience,
+        early_stop_interval = early_stop_interval,
     )
 
     # 返回 CPU 上的 M_inv，方便下游（如 numpy / matplotlib）直接使用
@@ -239,7 +349,9 @@ def fit_ltc_matrix_ggx(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.0
 
 
 def fit_ltc_matrix_phong(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0.01, device = None,
-                         loss_type = "importance"):
+                         loss_type = "importance", early_stop_tol = None,
+                         early_stop_patience = EARLY_STOP_PATIENCE_DEFAULT,
+                         early_stop_interval = EARLY_STOP_INTERVAL_DEFAULT):
     '''
     拟合一个LTC（直接优化其 3x3 矩阵 M_inv）
     一个LTC(线性变换的余弦分布)由 M_inv 定义，M_inv 固定为结构
@@ -247,9 +359,10 @@ def fit_ltc_matrix_phong(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0
          [0, 1, 0],
          [c, 0, d]]
     返回优化后的 M_inv
-    损失函数的采样方式由 loss_type 选择：
-      "importance" 在 Phong BRDF 波瓣内做重要性采样
-      "uniform"    在法线半球上均匀采样
+    损失函数（球面 L3 误差 (∫_sphere |t - p|^3 dω)^(1/3)）的采样方式由 loss_type 选择：
+      "importance" 目标 BRDF 重要性采样与球面均匀采样的混合提议（balance heuristic）
+      "uniform"    整个球面（含下半球）均匀采样
+    收敛早停参数 early_stop_* 见 fit_ltc_batch（early_stop_tol 为 None 时关闭）
     （批大小为 1 复用批量优化）
     '''
 
@@ -257,6 +370,8 @@ def fit_ltc_matrix_phong(theta, alpha, n_steps = 10000, n_samples = 2048, lr = 0
         "phong", [theta], [alpha],
         n_steps = n_steps, n_samples = n_samples, lr = lr, device = device,
         verbose = True, log_every = 1000, loss_type = loss_type,
+        early_stop_tol = early_stop_tol, early_stop_patience = early_stop_patience,
+        early_stop_interval = early_stop_interval,
     )
 
     # 返回 CPU 上的 M_inv，方便下游（如 numpy / matplotlib）直接使用
