@@ -6,6 +6,7 @@
 #include <sstream>
 #include <glm/glm.hpp>
 #include <glm/matrix.hpp>
+#include <functional>
 #include "brx_linearly_transformed_cosine_look_up_table_matrices.h"
 
 #include <fstream>
@@ -77,6 +78,25 @@ float GGX(const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir) {
 	return NDF * G / (4 * VdotN);
 }
 
+// Phong NDF: D = (n + 2) / (2π) * pow(H·N, n)，指数 n = 2/alpha² - 2（alpha 作为 roughness，与 BRDF.py 的 phong_pdf 一致）
+// 几何函数: Cook-Torrance G = min(1, min(2 H·N V·N / H·V, 2 H·N L·N / H·V))
+// 返回 BRDF(无Fresnel) * cos(theta_l) = D * G / (4 * NdotV)
+float Phong(const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir) {
+	float roughness = std::max(alpha, 1e-5f);
+	// 指数不能为负（roughness > 1 时），clamp 到 0 退化为 Lambert
+	float shininess = std::max(2.f / (roughness * roughness) - 2.f, 0.f);
+	glm::vec3 half_dir = glm::normalize(view_dir + light_dir);
+	glm::vec3 z_dir(0, 0, 1.f);
+	float HdotV = std::max(glm::dot(view_dir, half_dir), 1e-5f);
+	// 指数非整数时 pow(负数) 为 NaN，H·N 需要 clamp 到 0
+	float HdotN = std::max(glm::dot(z_dir, half_dir), 0.f);
+	float LdotN = glm::dot(light_dir, z_dir);
+	float VdotN = std::max(glm::dot(view_dir, z_dir), 1e-5f);
+	float NDF = (shininess + 2.f) / (2.f * PI) * std::pow(HdotN, shininess);
+	float G = std::min(1.f, std::min(2 * HdotN * VdotN / HdotV, 2 * HdotN * LdotN / HdotV));
+	return NDF * G / (4 * VdotN);
+}
+
 // 返回归一化的 LTC 密度 p：
 //   p(omega) = D0(M^-1 * omega / |M^-1 * omega|) * |M^-1| / |M^-1 * omega|^3, D0 = cos / pi
 //            = |M^-1| * (M^-1 * omega).z / (pi * |M^-1 * omega|^4)
@@ -110,9 +130,15 @@ int main() {
 		//outFile.write(reinterpret_cast<const char*>(g_brx_ltc_lut_matrices), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
+
+
+	auto funcBRDF = [](const glm::vec3& view_dir, float alpha, const glm::vec3& light_dir)->float {
+		return Phong(view_dir, alpha, light_dir);
+		};
+
 	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
 	{
-		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\ltc_output\\ggx_ltc_128x128_importance_013.dat", std::ios::binary);
+		std::ifstream inFile("D:\\Codes\\VulkanApp\\LTC_solver\\ltc_output\\phong_ltc_128x128_importance_016.dat", std::ios::binary);
 		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
@@ -195,7 +221,7 @@ int main() {
 					if (light_dir.z <= 0)
 						continue;
 					double cos_elevation = std::sqrt(std::max(0.f, 1.f - light_dir.z * light_dir.z));
-					albedo += static_cast<double>(GGX(view_dir, alpha, light_dir)) * cos_elevation * dTheta * dPhi;
+					albedo += static_cast<double>(funcBRDF(view_dir, alpha, light_dir)) * cos_elevation * dTheta * dPhi;
 				}
 			}
 			std::cout << "albedo: " << albedo << std::endl;
@@ -213,7 +239,7 @@ int main() {
 					if (light_dir.z > 0)
 					{
 						ltc_value = static_cast<double>(LTC(M_inv, M_inv_det, light_dir));
-						ggx_value = static_cast<double>(GGX(view_dir, alpha, light_dir)) / albedo;
+						ggx_value = static_cast<double>(funcBRDF(view_dir, alpha, light_dir)) / albedo;
 						l1_error += std::abs(ltc_value - ggx_value) * cos_elevation * dTheta * dPhi;
 					}
 
