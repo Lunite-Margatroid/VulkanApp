@@ -138,7 +138,7 @@ int main() {
 
 	uint16_t* matrix_buffer = new uint16_t[g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4];
 	{
-		std::ifstream inFile("D:\\Codes\\VulkanApp\\LTC_solver\\ltc_output\\phong_ltc_128x128_importance_016.dat", std::ios::binary);
+		std::ifstream inFile("E:\\Codes\\cpp\\VulkanApp\\LTC_solver\\tc_output\\phong_ltc_128x128_015.dat", std::ios::binary);
 		inFile.read(reinterpret_cast<char*>(matrix_buffer), g_brx_ltc_lut_height * g_brx_ltc_lut_width * 4 * sizeof(uint16_t));
 	}
 
@@ -172,7 +172,7 @@ int main() {
 	{
 		// 最后一行 v = 1 对应生成器里被 BRX_TROWBRIDGE_REITZ_ALPHA_MINIMUM 截断的 alpha，
 		// 这里拿不到该常量，直接跳过
-		for (int j = 15; j + 16 < g_brx_ltc_lut_height; j += 16)
+		for (int j = 0; j < g_brx_ltc_lut_height; j += 16)
 		{
 			// LUT 存储是行主序: 索引 = v * width + u (见 brx_linearly_transformed_cosine_optimization.h:
 			// out_lut[lut_width * lut_height_index + lut_width_index])
@@ -190,7 +190,7 @@ int main() {
 			//   texcoord_v = j / (height - 1), alpha     = 1 - v
 			float cos_theta = 1.0f - static_cast<float>(i) / static_cast<float>(g_brx_ltc_lut_width - 1);
 			float alpha = 1.0f - static_cast<float>(j) / static_cast<float>(g_brx_ltc_lut_height - 1);
-
+			alpha = std::max(alpha, 0.001f);
 			// 生成器拟合时的视方向: omega_o = (sqrt(1 - cos^2), 0, cos)，x 为正
 			glm::vec3 view_dir(std::sqrt(1.f - cos_theta * cos_theta), 0.f, cos_theta);
 

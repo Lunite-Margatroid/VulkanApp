@@ -1,7 +1,6 @@
 import math
 
 import torch
-import torch.optim as optim
 
 from BRDF import (phong_pdf, ggx_pdf, ltc_pdf, ggx_importance_sample, phong_importance_sample,
                   ggx_importance_density, phong_importance_density, sphere_uniform_sample,
@@ -235,11 +234,25 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
         dim = -1,
     ).requires_grad_(True)
 
-    # 用 Adam 而非 SGD：每个 (格子, 参数) 有独立的步长自适应，各格梯度量级随 alpha
-    # 差几个数量级（目标峰值 ~ 1/alpha²）时仍可用同一学习率；配合对数缩放 (w, l)，
+    # Adam（手写，以支持逐格逐参数学习率；超参与 torch.optim.Adam 默认值一致）：
+    # 每个 (格子, 参数) 有独立的步长自适应，各格梯度量级随 alpha 差几个数量级
+    # （目标峰值 ~ 1/alpha²）时仍可用同一学习率；配合对数缩放 (w, l)，
     # W、λ 的更新是乘性的，跨 alpha 尺度一致。固定学习率的 SGD 在小 alpha 上会震荡/发散，
     # 或为了避免发散把学习率调小后大 alpha 几乎不动。
-    optimizer = optim.Adam([params], lr = lr)
+    # 角度参数 (u, v) 的学习率按波瓣尺度缩放 lr·min(1, alpha)：Adam 按梯度量级归一化后，
+    # u/v 每步的角位移 ≈ lr·ANGLE_*（与 alpha 无关，lr=0.01 时约 0.01 rad），而目标波瓣的
+    # 角宽 ~ 2·alpha。小 alpha 时单步角位移远超波瓣宽度，优化器第一步就会跳出最优盆地，
+    # LTC 波瓣离开固定的采样支撑后目标/梯度在采样点上全为 0（死区），旋转角 χ/ψ 随机漂移
+    # （可达几十·alpha，例如 alpha=0.001 偏 ~0.1 rad），loss 比解析初值差 5~100 倍。
+    # 缩放后角位移与波瓣宽度同阶，小 alpha 也能停在解析极限（χ = ψ = θ）附近；
+    # alpha >= 1 时缩放为 1，中/大 alpha 的优化行为不变。
+    lr_vec = torch.full((batch, 4), lr, device = device)
+    lr_angle = lr * torch.clamp(alphas, max = 1.0)
+    lr_vec[:, 2] = lr_angle
+    lr_vec[:, 3] = lr_angle
+    adam_beta1, adam_beta2, adam_eps = 0.9, 0.999, 1e-8
+    adam_m = torch.zeros_like(params)
+    adam_v = torch.zeros_like(params)
     # 末段（60% 步数之后）把学习率降到 0.1 倍做精细收敛：小 alpha 格的相对误差可从
     # 几个百分点降到 1% 左右（收敛到重要性采样目标本身 ~ 1/sqrt(N) 的采样噪声水平）
     lr_decay_step = int(n_steps * 0.6)
@@ -252,9 +265,7 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
 
     for step in range(n_steps):
         if step == lr_decay_step:
-            for group in optimizer.param_groups:
-                group["lr"] = lr * 0.1
-        optimizer.zero_grad()
+            lr_vec = lr_vec * 0.1
 
         # 几何参数化组装 M_inv（结构 [[a, 0, b], [0, 1, 0], [c, 0, d]] 与角度/正性约束均由参数化保证）
         M_inv = compose_ltc_m_inv_geo(params, thetas)
@@ -269,11 +280,17 @@ def fit_ltc_batch(brdf, thetas, alphas, n_steps = 10000, n_samples = 2048, lr = 
             dim = -1).clamp_min(1e-30).pow(1.0 / 3.0)
         loss = per_cell_loss.sum()
 
-        loss.backward()
-        optimizer.step()
-
-        # 防止 raw 参数漂移到 exp 溢出 / tanh 深度饱和（正常收敛远达不到这些界）
+        # 手写 Adam 更新（逐格学习率向量 lr_vec，见上），等价于 torch.optim.Adam 的逐参数形式
+        grads = torch.autograd.grad(loss, params)[0]
         with torch.no_grad():
+            t_step = step + 1
+            adam_m.mul_(adam_beta1).add_(grads, alpha = 1.0 - adam_beta1)
+            adam_v.mul_(adam_beta2).addcmul_(grads, grads, value = 1.0 - adam_beta2)
+            m_hat = adam_m / (1.0 - adam_beta1 ** t_step)
+            v_hat = adam_v / (1.0 - adam_beta2 ** t_step)
+            params -= lr_vec * (m_hat / (v_hat.sqrt() + adam_eps))
+
+            # 防止 raw 参数漂移到 exp 溢出 / tanh 深度饱和（正常收敛远达不到这些界）
             params[:, 0].clamp_(-12.0, 12.0)
             params[:, 1].clamp_(-25.0, 6.0)
             params[:, 2].clamp_(-12.0, 12.0)

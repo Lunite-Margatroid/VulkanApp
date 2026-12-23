@@ -411,18 +411,29 @@ namespace LT {
 		// 0 - GGX LTC Buffer
 		{
 			std::unique_ptr<uint16_t[]> pGGXLTCBuffer(new uint16_t[LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4]);
-			std::ifstream inFile("./TestAsset/ggx_ltc_matrix.dat", std::ios::binary);
+			std::ifstream inFile("./TestAsset/phong_ltc_128x128.dat", std::ios::binary);
 			inFile.read(reinterpret_cast<char*>(pGGXLTCBuffer.get()), LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4 * sizeof(uint16_t));
 			auto* pImg = ImageManager::CreateImage2DShaderResource(vk::Format::eR16G16B16A16Sfloat, LTC_BUFFER_WIDTH, LTC_BUFFER_HEIGHT);
 			pImg->AssignMemory(pGGXLTCBuffer.get(), LTC_BUFFER_HEIGHT * LTC_BUFFER_WIDTH * 4 * sizeof(uint16_t));
 			m_nGGXLTCBuffer = pImg->GetImageID();
 		}
 
+		vk::SamplerCreateInfo sci = {};
+		sci
+			.setAddressModeU(vk::SamplerAddressMode::eClampToEdge)
+			.setAddressModeV(vk::SamplerAddressMode::eClampToEdge)
+			.setAddressModeW(vk::SamplerAddressMode::eClampToEdge)
+			.setMagFilter(vk::Filter::eLinear)
+			.setMinFilter(vk::Filter::eLinear)
+			;
+
+		ImageSampler* pSample = SamplerManager::GetImageSampler(sci);
+
 		vk::DescriptorImageInfo imgInfo = {};
 		imgInfo
 			.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
 			.setImageView(ImageManager::GetNativeDeviceImageView(m_nGGXLTCBuffer))
-			.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
+			.setSampler(pSample->GetNativeSampler())
 			;
 		vk::WriteDescriptorSet wds = {};
 		wds
