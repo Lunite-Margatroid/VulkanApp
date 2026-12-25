@@ -75,4 +75,30 @@ namespace LT
 		return m_pBuffer;
 	}
 
+	void Buffer::SetBufferData(const void* pData, size_t nSize, size_t nOffset) {
+		
+		size_t nNewSize = nSize + nOffset;
+		nNewSize = std::max(m_nSize, nNewSize);
+
+		std::vector<uint8_t> vecTempBuffer(nNewSize, 0);
+		memcpy(vecTempBuffer.data(), m_pBuffer, m_nSize);
+		memcpy(vecTempBuffer.data() + nOffset, pData, nSize);
+
+		Release();
+
+		m_pBuffer = new uint8_t[nNewSize];
+		memcpy(m_pBuffer, vecTempBuffer.data(), nNewSize);
+		m_nSize = nNewSize;
+
+		UpdateDataToGPU();
+	}
+
+	void Buffer::RebuildBuffer(const void* pData, size_t nSize) {
+		Release();
+		m_pBuffer = new uint8_t[nSize];
+		memcpy(m_pBuffer, pData, nSize);
+		m_nSize = nSize;
+		UpdateDataToGPU();
+	}
+
 }// namepace LT

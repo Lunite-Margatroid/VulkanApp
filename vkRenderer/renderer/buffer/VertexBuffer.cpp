@@ -71,4 +71,8 @@ namespace LT {
 	{
 		return m_nVertexCount;
 	}
+	void VertexBuffer::SetVertexCount(uint64_t nCount)
+	{
+		m_nVertexCount = nCount;
+	}
 } //namespace LT

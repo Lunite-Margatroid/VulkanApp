@@ -62,4 +62,8 @@ namespace LT {
 	{
 		return m_nIndexCount;
 	}
+	void IndexBuffer::SetIndexCount(uint64_t nCount)
+	{
+		m_nIndexCount = nCount;
+	}
 } // namespace LT

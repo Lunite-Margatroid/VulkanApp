@@ -7,6 +7,7 @@ namespace LT {
 		friend class BufferManager;
 
 	protected:
+		// TODO: É¾µôm_nIndexCount
 		uint64_t m_nIndexCount;
 
 	protected:
@@ -25,5 +26,6 @@ namespace LT {
 		void UpdateDataToGPU() override;
 
 		uint64_t GetIndexCount() const;
+		void SetIndexCount(uint64_t nCount);
 	};
 } // namespace LT

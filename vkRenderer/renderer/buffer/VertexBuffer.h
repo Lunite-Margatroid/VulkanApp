@@ -10,6 +10,7 @@ namespace LT {
 	class VertexBuffer : public BufferDst, public IBindable{
 		friend class BufferManager;
 	protected:
+		// TODO: 把vertexCount从字段中删掉
 		uint64_t m_nVertexCount;
 
 		VertexBuffer(BufferID id);
@@ -37,6 +38,7 @@ namespace LT {
 		void UpdateDataToGPU() override;
 
 		uint64_t GetVertexCount() const;
+		void SetVertexCount(uint64_t nCount);
 	};
 
 }// namespace LT

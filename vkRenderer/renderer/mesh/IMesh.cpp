@@ -3,14 +3,23 @@
 #include "IMesh.hpp"
 #include "RenderPass.hpp"
 
+#include "BufferManager.h"
+
 namespace LT {
 	MeshID IMesh::GetID() const {
 		return m_nID;
 	}
 
 
+	void IMesh::SetVertexBuffers(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels)
+	{
+
+	}
+
 	IMesh::IMesh(MeshID nID)
 		: m_nID(nID)
+		, m_nVertexBuffer(INVALID_BUFFER_ID)
+		, m_nIndexBuffer(INVALID_BUFFER_ID)
 		, m_pPosition(nullptr)
 		, m_pNormal(nullptr)
 		, m_pTangent(nullptr)
@@ -20,7 +29,6 @@ namespace LT {
 		, m_pUVW2(nullptr)
 		, m_pUVW3(nullptr)
 		, m_pUVW4(nullptr)
-		, m_pIndex(nullptr)
 		, m_pFaceIndex(nullptr)
 		, m_pFaceNormal(nullptr)
 		, m_pFaceTangent(nullptr)
@@ -33,33 +41,13 @@ namespace LT {
 		, m_nVertexIndexCountOfFace(0u)
 		, m_ePrimitive(vk::PrimitiveTopology::eTriangleList)
 		, m_eFacePrimitive(vk::PrimitiveTopology::eTriangleList)
+		, m_nVertexChannelFlag(0)
 	{
 
 	}
 
 
 	IMesh::~IMesh() {
-#define DELETE_BUFFER(pBuffer)	\
-		do {\
-			if(pBuffer) {\
-				delete[] (pBuffer);\
-				(pBuffer) = nullptr;\
-			}\
-		} while(false)
-		DELETE_BUFFER(m_pPosition);
-		DELETE_BUFFER(m_pNormal);
-		DELETE_BUFFER(m_pTangent);
-		DELETE_BUFFER(m_pBitangent);
-		DELETE_BUFFER(m_pUV0);
-		DELETE_BUFFER(m_pUV1);
-		DELETE_BUFFER(m_pUVW2);
-		DELETE_BUFFER(m_pUVW3);
-		DELETE_BUFFER(m_pUVW4);
-		DELETE_BUFFER(m_pIndex);
-		DELETE_BUFFER(m_pFaceIndex);
-		DELETE_BUFFER(m_pFaceNormal);
-		DELETE_BUFFER(m_pFaceTangent);
-		DELETE_BUFFER(m_pFaceBitangent);
 
 	}
 
@@ -112,10 +100,41 @@ namespace LT {
 	}
 
 	void IMesh::SetIndexBuffer(const VertexIndex* pData, uint32_t nCount) {
+		m_nIndexCount = nCount;
+		if (nCount == 0)
+		{
+			BufferManager::DeleteBuffer(m_nVertexBuffer);
+			m_nVertexBuffer = INVALID_BUFFER_ID;
+			return;
+		}
+		if (m_nVertexBuffer == INVALID_BUFFER_ID)
+		{
+			BufferManager::CreateIndexBuffer(m_nIndexCount * sizeof(VertexIndex), pData, m_nIndexCount);
+		}
+		else
+		{
+			BufferManager::RebuildBuffer(m_nVertexBuffer, pData, nCount * sizeof(VertexIndex));
+			IndexBuffer* pIndexBuffer = nullptr;
+#ifdef _DEBUG
+			pIndexBuffer = dynamic_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
+#else
+			pIndexBuffer = reinterpret_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
+#endif // _DEBUG
+			RENDERER_ASSERT(pIndexBuffer, "Buffer Type Error.");
+			pIndexBuffer->SetIndexCount(m_nVertexBuffer);
+			
+		}
 
-		auto* pIndex = new VertexIndex[nCount];
-		memcpy(pIndex, pData, nCount * sizeof(VertexIndex));
-		MoveIndexBuffer(pIndex, nCount);
+	}
+	const IMesh::VertexIndex* IMesh::GetIndexBuffer() const
+	{
+		Buffer*pBuffer = BufferManager::GetBuffer(m_nIndexBuffer);
+		if (pBuffer)
+		{
+			return reinterpret_cast<IMesh::VertexIndex*>(pBuffer->Data());
+		}
+
+		return nullptr;
 	}
 	void IMesh::MoveIndexBuffer(VertexIndex* pData, uint32_t nCount)
 	{
@@ -365,6 +384,93 @@ namespace LT {
 
 		// 输出flag 保留顶点通道以外的bit 通道bit更新为实际写入的通道
 		nOutFlag = (nInFlag & ~(static_cast<RenderFlagType>(VertexChannel::VertexChannelMask))) | nVertexChannelFlag;
+	}
+	void IMesh::RebuildVertexBuffer(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount)
+	{
+		RENDERER_ASSERT(vecVertexBuffers.size() == channels.size(), "Vertex Buffer is error.");
+
+		m_nVertexCount = nVertexCount;
+		if (nVertexCount == 0)
+		{
+			BufferManager::DeleteBuffer(m_nVertexBuffer);
+			m_nVertexBuffer = INVALID_BUFFER_ID;
+			return;
+		}
+
+		std::vector<float*> vecSortedVertexBuffers;
+		std::vector<VertexChannel> vecSortedChannels;
+
+		// 按VertexChannel的bit位从小到大排序 输出顺序与GenVertexBuffer保持一致
+		// VertexChannel的值都是2的幂 数值升序即bit位升序
+		std::vector<uint32_t> vecIndex(channels.size());
+		for (uint32_t i = 0; i < vecIndex.size(); i++)
+		{
+			vecIndex[i] = i;
+		}
+		std::sort(vecIndex.begin(), vecIndex.end(), [&channels](uint32_t a, uint32_t b) {
+			return static_cast<uint32_t>(channels[a]) < static_cast<uint32_t>(channels[b]);
+			});
+
+		vecSortedVertexBuffers.reserve(channels.size());
+		vecSortedChannels.reserve(channels.size());
+		for (uint32_t nIndex : vecIndex)
+		{
+			vecSortedVertexBuffers.push_back(vecVertexBuffers[nIndex]);
+			vecSortedChannels.push_back(channels[nIndex]);
+		}
+
+		// 计算顶点缓冲大小
+		size_t nSize = 0;
+		m_nVertexChannelFlag = 0;
+		for (VertexChannel eChannel : vecSortedChannels) {
+			m_nVertexChannelFlag |= static_cast<uint64_t>(eChannel);
+		}
+
+		for (int i = 0;i < VERTEX_CHANNEL_TOTAL_COUNT; ++i) {
+			if ((m_nVertexChannelFlag >> i) & 1) {
+				nSize += VERTEX_DIMENSION[i] * sizeof(float) * nVertexCount;
+			}
+		}
+
+		// 整合数据
+		std::unique_ptr<uint8_t[]> pVertexBuffer (new uint8_t[nSize]);
+		std::vector<size_t> vecOffets(vecSortedChannels.size());
+		size_t nOffset = 0;
+		for (int i = 0;i < vecSortedChannels.size();++i ) {
+			VertexChannel eChannel = vecSortedChannels[i];
+			uint32_t nVertexChannelIndex = std::countr_zero(static_cast<uint64_t>(eChannel));
+			RENDERER_ASSERT(nVertexChannelIndex >= 0 && nVertexChannelIndex < VERTEX_CHANNEL_TOTAL_COUNT, "Channel Flag Bit Error");
+			uint32_t nVertexChannelSize = VERTEX_DIMENSION[nVertexChannelIndex] * sizeof(float) * nVertexCount;
+			memcpy(pVertexBuffer.get(), vecSortedVertexBuffers[i], nVertexChannelSize);
+
+			nOffset += nVertexChannelSize;
+		}
+
+		if (m_nVertexBuffer == INVALID_BUFFER_ID)
+		{
+			m_nVertexBuffer = BufferManager::CreateVertexBuffer(nSize, pVertexBuffer.get(), m_nVertexCount)->GetBufferID();
+		}
+		else
+		{
+			BufferManager::RebuildBuffer(m_nVertexBuffer, pVertexBuffer.get(), nSize);
+			VertexBuffer* pVertexBuffer = nullptr;
+#ifdef _DEBUG
+			pVertexBuffer = dynamic_cast<VertexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
+#else
+			pVertexBuffer = reinterpret_cast<VertexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
+#endif // _DEBUG
+			if (pVertexBuffer)
+			{
+				pVertexBuffer->SetVertexCount(m_nVertexCount);
+			}
+			else
+			{
+				RENDERER_ASSERT(false, "Buffer Type Error.");
+			}
+
+		}
+
+
 	}
 	RenderFlagType IMesh::GetRenderPassFlag(int nFlag) const
 	{

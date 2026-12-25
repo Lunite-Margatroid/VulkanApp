@@ -68,6 +68,41 @@ namespace LT {
 		RENDERER_ASSERT(m_nSize - nOffset >= nSize, "out of bounds");
 		memcpy(m_pBuffer + nOffset, pData, nSize);
 	}
+	
+	void ConstBuffer::SetBufferData(const void* pData, size_t nSize, size_t nOffset) {
+		if(m_nSize - nOffset >= nSize)
+		{
+			UpdateConstBuffer(pData, nOffset, nSize);
+		}
+		else
+		{
+			uint32_t nNewSize = nSize + nOffset;
+			std::unique_ptr<uint8_t[]> pNewData (new uint8_t[nNewSize]);
+			memset(pNewData.get(), 0, nNewSize);
+			memcpy(pNewData.get(), m_pBuffer, m_nSize);
+			memcpy(pNewData.get() + nOffset, pData, nSize);
+			RebuildBuffer(pNewData.get(), nNewSize);
+		}
+		
+	}
+
+	void ConstBuffer::RebuildBuffer(const void* pData, size_t nSize)
+	{
+		if (nSize == m_nSize)
+		{
+			UpdateConstBuffer(pData, 0, nSize);
+			UpdateConstBuffer();
+			return;
+		}
+		DeviceMemoryManager::GetInstance().UnmapMemory(*this);
+		Release();
+
+		m_pBuffer = new uint8_t[nSize];
+		memcpy(m_pBuffer, pData, nSize);
+		m_nSize = nSize;
+		UpdateDataToGPU();
+	}
+	
 	void ConstBuffer::Bind(BindTarget nTarget)
 	{
 		// TODO

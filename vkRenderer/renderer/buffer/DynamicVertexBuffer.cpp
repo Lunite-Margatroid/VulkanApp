@@ -45,6 +45,38 @@ namespace LT
 		RENDERER_ASSERT(m_nSize - nOffset >= nSize, "out of bounds");
 		memcpy(m_pBuffer + nOffset, pData, nSize);
 	}
+	void DynamicVertexBuffer::SetBufferData(const void* pData, size_t nSize, size_t nOffset)
+	{
+		if (m_nSize - nOffset >= nSize)
+		{
+			UpdateDynamicBuffer(pData, nOffset, nSize);
+		}
+		else
+		{
+			uint32_t nNewSize = nSize + nOffset;
+			std::unique_ptr<uint8_t[]> pNewData(new uint8_t[nNewSize]);
+			memset(pNewData.get(), 0, nNewSize);
+			memcpy(pNewData.get(), m_pBuffer, m_nSize);
+			memcpy(pNewData.get() + nOffset, pData, nSize);
+			RebuildBuffer(pNewData.get(), nNewSize);
+		}
+	}
+	void DynamicVertexBuffer::RebuildBuffer(const void* pData, size_t nSize)
+	{
+		if (nSize == m_nSize)
+		{
+			UpdateDynamicBuffer(pData, 0, nSize);
+			UpdateDynamicBuffer();
+			return;
+		}
+		DeviceMemoryManager::GetInstance().UnmapMemory(*this);
+		Release();
+
+		m_pBuffer = new uint8_t[nSize];
+		memcpy(m_pBuffer, pData, nSize);
+		m_nSize = nSize;
+		UpdateDataToGPU();
+	}
 	DynamicVertexBuffer::DynamicVertexBuffer(BufferID id)
 		: VertexBuffer(id)
 		, m_pMapped(nullptr)

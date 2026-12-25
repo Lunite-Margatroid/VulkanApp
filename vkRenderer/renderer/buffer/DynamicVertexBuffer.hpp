@@ -21,5 +21,10 @@ namespace LT {
 		void UpdateDynamicBuffer();
 		void UpdateDynamicBuffer(const void* pData);
 		void UpdateDynamicBuffer(const void* pData, size_t nOffset, size_t nSize);
+
+		void SetBufferData(const void* pData, size_t nSize, size_t nOffset) override;
+		// 如果尺寸不同 则重建
+		// 更新CPU数据并同步到Device
+		void RebuildBuffer(const void* pData, size_t nSize) override;
 	};
 }// namespace LT

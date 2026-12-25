@@ -140,6 +140,30 @@ namespace LT {
 		return VK_NULL_HANDLE;
 	}
 
+	void BufferManager::SetBufferData(BufferID nID, const void* pData, size_t nSize, size_t nOffset)
+	{
+		BufferManager& bufferManager = GetInstance();
+		auto iter = bufferManager.m_mapBuffers.find(nID);
+		if (iter == bufferManager.m_mapBuffers.end())
+		{
+			LOG_WARNING("Set Buffer Data. Invalid ID");
+			return;
+		}
+		iter->second->SetBufferData(pData, nSize, nOffset);
+	}
+
+	void BufferManager::RebuildBuffer(BufferID nID, const void* pData, size_t nSize)
+	{
+		BufferManager& bufferManager = GetInstance();
+		auto iter = bufferManager.m_mapBuffers.find(nID);
+		if (iter == bufferManager.m_mapBuffers.end())
+		{
+			LOG_WARNING("Rebuild Buffer. Invalid ID");
+			return;
+		}
+		iter->second->RebuildBuffer(pData, nSize);
+	}
+
 
 	Buffer* BufferManager::GetBuffer(BufferID nID) {
 		auto& mapBuffer = BufferManager::GetInstance().m_mapBuffers;

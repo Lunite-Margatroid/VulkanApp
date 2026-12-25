@@ -40,6 +40,8 @@ namespace LT {
 
 		static vk::Buffer GetNativeDeviceBuffer(BufferID nID);
 
+		static void SetBufferData(BufferID nID, const void* pData, size_t nSize, size_t nOffset);
+		static void RebuildBuffer(BufferID nID, const void* pData, size_t nSize);
 
 		static Buffer* GetBuffer(BufferID nID);
 		static IndexBuffer* GetIndexBuffer(BufferID nID);

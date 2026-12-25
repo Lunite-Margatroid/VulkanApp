@@ -47,6 +47,8 @@ namespace LT {
 
 	protected:
 		MeshID m_nID;
+		BufferID m_nVertexBuffer;
+		BufferID m_nIndexBuffer;
 		SPosition* m_pPosition;
 		SNormal* m_pNormal;
 		STangent* m_pTangent;
@@ -56,7 +58,6 @@ namespace LT {
 		SUVW* m_pUVW2;
 		SUVW* m_pUVW3;
 		SUVW* m_pUVW4;
-		VertexIndex* m_pIndex;
 
 		VertexIndex* m_pFaceIndex;
 		SNormal* m_pFaceNormal;
@@ -83,11 +84,16 @@ namespace LT {
 		// face的图元
 		vk::PrimitiveTopology m_eFacePrimitive;
 
-
+		VertexChannelFlag m_nVertexChannelFlag;
 
 	private:
 		void CheckAndAsignVertexCount(uint32_t nCount);
 		void CheckAndAsignFaceCount(uint32_t nCount);
+
+		void RefreshPointers();
+
+		void SetVertexBuffer(float* pData, VertexChannel nVertexChannel);
+		void SetVertexBuffers(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels);
 
 	protected:
 		IMesh(MeshID nID);
@@ -110,9 +116,7 @@ namespace LT {
 		const SPosition* GetVertexPosition()const { return m_pPosition; };
 
 		void SetIndexBuffer(const VertexIndex* pData, uint32_t nCount);
-		// 移交内存所有权
-		void MoveIndexBuffer(VertexIndex* pData, uint32_t nCount);
-		const VertexIndex* GetIndexBuffer()const { return m_pIndex; }
+		const VertexIndex* GetIndexBuffer()const;
 
 
 		// 一般是 eTriangleList 不保证其他类型的三角图元正确
@@ -190,6 +194,14 @@ namespace LT {
 		// nInFlag指定需要输出的顶点通道 实际输出的通道由nOutFlag返回
 		void GenVertexBuffer(std::vector<float>& vecOutVertexBuffer, std::vector<uint32_t>& vecOutIndexBuffer, RenderFlagType& nOutFlag, const GenVertexBufferFlag& nInFlag, int nInState = 0) const;
 		
+		/// <summary>
+		/// 设置(重置)顶点缓冲
+		/// </summary>
+		/// <param name="vecVertexBuffers">顶点缓冲指针数组。和channels中的枚举一一对应</param>
+		/// <param name="channels">顶点缓冲枚举数组。请确保和vecVertexBuffers的缓冲一一对应。请确保枚举有效。</param>
+		/// <param name="nVertexCount">顶点数量。请确保vecVertexBuffers中的buffer尺寸正确。</param>
+		void RebuildVertexBuffer(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount);
+
 		RenderFlagType GetRenderPassFlag(int nFlag = 0) const;
 
 	};
