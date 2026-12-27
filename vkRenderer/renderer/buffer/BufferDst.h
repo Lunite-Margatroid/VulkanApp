@@ -21,6 +21,14 @@ namespace LT {
 		/// <param name="nSrcOffset"> 源数据的offset </param>
 		/// <param name="nDstOffset"> 目标数据的offset </param>
 		void DeviceCopy(StagingBuffer* pStagingBuffer, const uint64_t nSize, const uint64_t nSrcOffset = 0u, const uint64_t nDstOffset = 0u);
+
+		/// <summary>
+		/// 设置缓冲区数据 并更新Device的缓冲
+		/// </summary>
+		/// <param name="pData"></param>
+		/// <param name="nSize"></param>
+		/// <param name="nOffset"></param>
+		void SetBufferData(const void* pData, size_t nSize, size_t nOffset) override;
 	};
 
 }// namespace LT

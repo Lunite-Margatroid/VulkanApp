@@ -6,14 +6,229 @@
 #include "BufferManager.h"
 
 namespace LT {
+	namespace {
+		void SortVertexChannelBuffers(std::vector<VertexChannel> &vecInOutChannels, std::vector<const float*>& vecInOutPointers) {
+			RENDERER_ASSERT(vecInOutChannels.size() == vecInOutPointers.size(), "Channel and Pointer Count Mismatch.");
+			RENDERER_ASSERT(vecInOutChannels.size() <= VERTEX_CHANNEL_TOTAL_COUNT, "Channel Count Exceed Limit.");
+			if(vecInOutChannels.size() < 2)
+			{
+				return;
+			}
+
+			// 按VertexChannel的bit位从小到大排序 输出顺序与GenVertexBuffer保持一致
+			// VertexChannel的值都是2的幂 数值升序即bit位升序
+			std::vector<uint32_t> vecIndex(vecInOutChannels.size());
+			for (uint32_t i = 0; i < vecIndex.size(); i++)
+			{
+				vecIndex[i] = i;
+			}
+			std::sort(vecIndex.begin(), vecIndex.end(), [&vecInOutChannels](uint32_t a, uint32_t b) {
+				return static_cast<uint32_t>(vecInOutChannels[a]) < static_cast<uint32_t>(vecInOutChannels[b]);
+				});
+
+			std::vector<VertexChannel> vecSortedChannels(vecInOutChannels.size());
+			std::vector<const float*> vecSortedVertexBuffers(vecInOutPointers.size());
+			for (uint32_t i = 0; i < vecIndex.size(); i++)
+			{
+				vecSortedChannels[i] = vecInOutChannels[vecIndex[i]];
+				vecSortedVertexBuffers[i] = vecInOutPointers[vecIndex[i]];
+			}
+
+			vecInOutChannels = std::move(vecSortedChannels);
+			vecInOutPointers = std::move(vecSortedVertexBuffers);
+		}
+	
+		void CalcVertexChannelsSizeAndOffset(VertexChannelFlag nFlag, std::map<VertexChannel, std::pair<size_t, size_t>>& mapSizesAndOffsets, uint32_t nVertexCount)
+		{
+			size_t nOffset = 0;
+			for(int i =0;i < VERTEX_CHANNEL_TOTAL_COUNT; ++i)
+			{
+				if(nFlag & (1ULL << i))
+				{
+					VertexChannel eChannel = static_cast<VertexChannel>(1ULL << i);
+					size_t nSize = VERTEX_DIMENSION[i] * sizeof(float) * nVertexCount;
+					mapSizesAndOffsets[eChannel] = std::make_pair(nSize, nOffset);
+
+					nOffset += nSize;
+				}
+			}
+
+		}
+
+		void CalcVertexChannelsSizeAndOffset(VertexChannelFlag nFlag, std::vector<std::pair<size_t, size_t>>& mapSizesAndOffsets, uint32_t nVertexCount)
+		{
+			size_t nOffset = 0;
+			mapSizesAndOffsets.clear();
+			for (int i = 0; i < VERTEX_CHANNEL_TOTAL_COUNT; ++i)
+			{
+				if (nFlag & (1ULL << i))
+				{
+					size_t nSize = VERTEX_DIMENSION[i] * sizeof(float) * nVertexCount;
+					mapSizesAndOffsets.push_back(std::make_pair(nSize, nOffset));
+					nOffset += nSize;
+				}
+			}
+
+		}
+
+	}
+
+	// 用于返回空指针的引用
+	const float* IMesh::s_pDummyPtr = nullptr;
+
 	MeshID IMesh::GetID() const {
 		return m_nID;
 	}
 
 
-	void IMesh::SetVertexBuffers(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels)
+	void IMesh::SetVertexBuffers(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels)
 	{
+		RENDERER_ASSERT(vecVertexBuffers.size() == channels.size(), "Channel and Pointer Count Mismatch.");
+		if (m_nVertexBuffer == INVALID_BUFFER_ID)
+		{
+			LOG_WARNING("%s: Vertex Buffer is not created.", __FUNCTION__);
+		}
 
+		VertexBuffer* pVertexBuffer = BufferManager::GetBuffer<VertexBuffer>(m_nVertexBuffer);
+		RENDERER_ASSERT(pVertexBuffer, "Vertex Buffer is not found.");
+
+		// 计算每个通道数据大小和offset
+		std::map<VertexChannel, std::pair<size_t, size_t>> mapSizesAndOffsets;
+		CalcVertexChannelsSizeAndOffset(m_nVertexChannelFlag, mapSizesAndOffsets, m_nVertexCount);
+
+		for (int i = 0; i < vecVertexBuffers.size(); ++i)
+		{
+			VertexChannel eChannel = channels[i];
+			auto iter = mapSizesAndOffsets.find(eChannel);
+			if (iter != mapSizesAndOffsets.end())
+			{
+				size_t nSize = iter->second.first;
+				size_t nOffset = iter->second.second;
+				pVertexBuffer->SetBufferData(vecVertexBuffers[i], nSize, nOffset);
+			}
+		}
+
+	}
+
+	void IMesh::AddVertexChannels(std::span<VertexChannel> channels, std::span<const float*> vecVertexBuffers)
+	{
+		std::vector<VertexChannel> vecNewChannels;
+		for (VertexChannel eChannel : channels)
+		{
+			if ((m_nVertexChannelFlag & static_cast<uint64_t>(eChannel)) == 0)
+			{
+				vecNewChannels.push_back(eChannel);
+			}
+		}
+		if(vecNewChannels.empty())
+		{
+			return;
+		}
+
+		for (int i = 0; i < VERTEX_CHANNEL_TOTAL_COUNT; ++i) {
+			if(m_nVertexChannelFlag & (1ULL << i))
+			{
+				vecNewChannels.push_back(static_cast<VertexChannel>(1ULL << i));
+			}
+		}
+		//vecNewChannels = 扩充通道后的通道集合
+
+		// 为传入的新数据创建映射
+		std::map<VertexChannel, const float*> mapNewChannelData;
+		for (int i = 0; i < vecVertexBuffers.size(); ++i) {
+			mapNewChannelData[channels[i]] = vecVertexBuffers[i];
+		}
+
+		// 扩充顶点通道
+		// 拷贝原本的数据 重建顶点缓冲
+		std::vector<float*> vecDatas;
+		util::Defer defer([&]() {
+			for (float* pData : vecDatas)
+			{
+				if(pData)
+				{
+					delete[] pData;
+				}
+			}
+			});
+
+		for(VertexChannel eChannel : vecNewChannels)
+		{
+			const float* pData = nullptr;
+			GetVertexChannel(eChannel, pData);
+
+			if (pData == nullptr)
+			{
+				auto iter = mapNewChannelData.find(eChannel);
+				if (iter != mapNewChannelData.end())
+				{
+					pData = iter->second;
+				}
+			}
+
+			if(pData)
+			{
+				// countr_zero返回低位0的个数 即bit位索引
+				float* pDataCopy = new float[m_nVertexCount * VERTEX_DIMENSION[std::countr_zero(static_cast<uint64_t>(eChannel))]];
+				memcpy(pDataCopy, pData, m_nVertexCount * VERTEX_DIMENSION[std::countr_zero(static_cast<uint64_t>(eChannel))] * sizeof(float));
+				vecDatas.push_back(pDataCopy);
+			}
+			else
+			{
+				vecDatas.push_back(nullptr);
+			}
+			// 更新Flag
+			m_nVertexChannelFlag |= static_cast<uint64_t>(eChannel);
+		}
+
+		std::vector<const float*> vecTempDatas(vecDatas.begin(), vecDatas.end());
+		RebuildVertexBuffer(vecTempDatas, vecNewChannels, m_nVertexCount);
+	}
+
+	const float*& IMesh::GetVertexChannelRef(VertexChannel eChannel)
+	{
+		switch (eChannel)
+		{
+		case LT::VertexChannel::Position:
+			return GetVertexChannelRef<LT::VertexChannel::Position>();
+			break;
+		case LT::VertexChannel::UV:
+			return GetVertexChannelRef<LT::VertexChannel::UV>();
+			break; 
+		case (static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV )<< 1)):
+			return GetVertexChannelRef<static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 1)>();
+			break;
+		case (static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 2)):
+			return GetVertexChannelRef<static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 2)>();
+			break;
+		case (static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 3)):
+			return GetVertexChannelRef<static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 3)>();
+			break;
+		case (static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 4)):
+			return GetVertexChannelRef<static_cast<VertexChannel>(static_cast<int>(LT::VertexChannel::UV) << 4)>();
+			break;
+		case LT::VertexChannel::Normal:
+			return GetVertexChannelRef<LT::VertexChannel::Normal>();
+			break;
+		case LT::VertexChannel::Tangent:
+			return GetVertexChannelRef<LT::VertexChannel::Tangent>();
+			break;
+		case LT::VertexChannel::Bitangent:
+			return GetVertexChannelRef<LT::VertexChannel::Bitangent>();
+			break;
+		case LT::VertexChannel::Color:
+			return GetVertexChannelRef<LT::VertexChannel::Color>();
+			break;
+		case LT::VertexChannel::AO:
+			return GetVertexChannelRef<LT::VertexChannel::AO>();
+			break;
+		default:
+			RENDERER_ASSERT(false, "Invalid Vertex Channel.");
+			return s_pDummyPtr;
+			break;
+		}
+		RENDERER_ASSERT(false, "Invalid Vertex Channel.");
+		return s_pDummyPtr;
 	}
 
 	IMesh::IMesh(MeshID nID)
@@ -81,6 +296,41 @@ namespace LT {
 		}
 	}
 
+	void IMesh::RefreshPointers()
+	{
+		if(m_nVertexBuffer == INVALID_BUFFER_ID)
+			return;
+
+		std::vector<std::pair<size_t, size_t>> vecSizesAndOffsets;
+		CalcVertexChannelsSizeAndOffset(m_nVertexChannelFlag, vecSizesAndOffsets, m_nVertexCount);
+		VertexBuffer* pVertexBuffer = BufferManager::GetBuffer<VertexBuffer>(m_nVertexBuffer);
+		RENDERER_ASSERT(pVertexBuffer, "Vertex Buffer is not found.");
+
+		uint8_t *pData = pVertexBuffer->Data();
+
+		int nCount = 0;
+		for(int i =0;i < VERTEX_CHANNEL_TOTAL_COUNT; ++i)
+		{
+			if(m_nVertexChannelFlag & (1 << i))
+			{
+				const auto& [nSize, nOffset] = vecSizesAndOffsets[nCount ++ ];
+				GetVertexChannelRef(static_cast<VertexChannel>(1 << i)) = reinterpret_cast<const float*>(pData + nOffset);
+			}
+			else
+			{
+				GetVertexChannelRef(static_cast<VertexChannel>(1 << i)) = nullptr;
+			}
+		}
+
+	}
+
+	void IMesh::SetVertexBuffer(const float* pData, VertexChannel nVertexChannel)
+	{
+		std::array<const float*, 1> arrPData{pData};
+		std::array<VertexChannel, 1> arrChannels{nVertexChannel};
+		SetVertexBuffers(arrPData, arrChannels);
+	}
+
 	// float3
 	void IMesh::SetVertexPosition(const SPosition* pData, uint32_t nCount) {
 		auto* pPosition = new SPosition[nCount];
@@ -136,256 +386,72 @@ namespace LT {
 
 		return nullptr;
 	}
-	void IMesh::MoveIndexBuffer(VertexIndex* pData, uint32_t nCount)
-	{
-		if (m_pIndex)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_nIndexCount = nCount;
-		m_pIndex = pData;
-	}
+
 	void IMesh::SetPrimitive(vk::PrimitiveTopology ePrimitive) {
 		m_ePrimitive = ePrimitive;
 	}
 	void IMesh::SetNormal(const SNormal* pData, uint32_t nCount) {
-		auto* pNormal = new SNormal[nCount];
-		memcpy(pNormal, pData, sizeof(SNormal) * nCount);
-		MoveNormal(pNormal, nCount);
-	}
-	void IMesh::MoveNormal(SNormal* pData, uint32_t nCount)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pNormal)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pNormal = pData;
-	}
-	void IMesh::SetTangent(const STangent* pData, uint32_t nCount) {
-		auto* pTangent = new STangent[nCount];
-		memcpy(pTangent, pData, sizeof(STangent) * nCount);
-		MoveTangent(pTangent, nCount);
-	}
-	void IMesh::MoveTangent(STangent* pData, uint32_t nCount)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pTangent)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pTangent = pData;
+
 	}
 
+	void IMesh::SetTangent(const STangent* pData, uint32_t nCount) {
+
+	}
+
+
 	void IMesh::SetBitangent(const SBitangent* pData, uint32_t nCount) {
-		auto* pBitangent = new SBitangent[nCount];
-		memcpy(pBitangent, pData, sizeof(SBitangent) * nCount);
-		MoveBitangent(pBitangent, nCount);
+
 	}
-	void IMesh::MoveBitangent(SBitangent* pData, uint32_t nCount)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pBitangent)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pBitangent = pData;
+	
+	void IMesh::SetFaces(const IMesh::VertexIndex* pData, uint32_t nCount) {
+
 	}
-	void IMesh::SetFaces(const VertexIndex* pData, uint32_t nCount) {
-		auto* pFaceIndex = new VertexIndex[nCount];
-		memcpy(pFaceIndex, pData, nCount * sizeof(VertexIndex));
-		MoveFaces(pFaceIndex, nCount);
-	}
-	void IMesh::MoveFaces(VertexIndex* pData, uint32_t nCount)
-	{
-		if (m_pFaceIndex)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_nVertexIndexCountOfFace = nCount;
-		m_pFaceIndex = pData;
-	}
+
 	void IMesh::SetFacePrimitive(vk::PrimitiveTopology ePrimitive) {
 		m_eFacePrimitive = ePrimitive;
 	}
 	void IMesh::SetFaceNormal(const SNormal* pData, uint32_t nCount) {
-		auto* pFaceNormal = new SNormal[nCount];
-		memcpy(pFaceNormal, pData, sizeof(SNormal) * nCount);
-		MoveFaceNormal(pFaceNormal, nCount);
+
 
 	}
-	void IMesh::MoveFaceNormal(SNormal* pData, uint32_t nCount)
-	{
-		CheckAndAsignFaceCount(nCount);
-		if (m_pFaceNormal)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pFaceNormal = pData;
-	}
+
 	void IMesh::SetFaceTangent(const STangent* pData, uint32_t nCount)
 	{
-		auto* pFaceTangent = new STangent[nCount];
-		memcpy(pFaceTangent, pData, sizeof(STangent) * nCount);
-		MoveFaceTangent(pFaceTangent, nCount);
+
 	}
-	void IMesh::MoveFaceTangent(STangent* pData, uint32_t nCount)
-	{
-		CheckAndAsignFaceCount(nCount);
-		if (m_pFaceTangent)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pFaceTangent = pData;
-	}
+
 	void IMesh::SetFaceBitangent(const SBitangent* pData, uint32_t nCount)
 	{
-		auto* pFaceBitangent = new SBitangent[nCount];
-		memcpy(pFaceBitangent, pData, sizeof(SBitangent) * nCount);
-		MoveFaceBitangent(pFaceBitangent, nCount);
 	}
-	void IMesh::MoveFaceBitangent(SBitangent* pData, uint32_t nCount)
-	{
-		CheckAndAsignFaceCount(nCount);
-		if (m_pFaceBitangent)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pFaceBitangent = pData;
-	}
+
 	void IMesh::SetUV(const SUV* pData, uint32_t nCount, int32_t nUVIndex) {
 		if (nUVIndex != 0u && nUVIndex != 1u)
 		{
 			return;
 		}
-		auto* pTargetData = new SUV[nCount];
-		memcpy(pTargetData, pData, sizeof(SUV) * nCount);
-		MoveUV(pTargetData, nCount, nUVIndex);
-	}
-	void IMesh::MoveUV(SUV* pData, uint32_t nCount, int32_t nUVIndex)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (nUVIndex != 0u && nUVIndex != 1u)
-		{
-			return;
-		}
 
-		SUV*& pTargetData = (nUVIndex == 0u ? m_pUV0 : m_pUV1);
-		if (pTargetData)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		pTargetData = pData;
 	}
+
 	void IMesh::SetUVW(const SUVW* pData, uint32_t nCount, int32_t nUVIndex) {
 		if (nUVIndex != 2u && nUVIndex != 3u && nUVIndex != 4u)
 		{
 			return;
 		}
-		auto* pTargetData = new SUVW[nCount];
-		memcpy(pTargetData, pData, sizeof(SUVW) * nCount);
-		MoveUVW(pTargetData, nCount, nUVIndex);
-	}
-	void IMesh::MoveUVW(SUVW* pData, uint32_t nCount, int32_t nUVIndex)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (nUVIndex != 2u && nUVIndex != 3u && nUVIndex != 4u)
-		{
-			return;
-		}
-		SUVW*& pTargetData = (nUVIndex == 2u ? m_pUVW2 : (nUVIndex == 3u ? m_pUVW3 : m_pUVW4));
-		if (pTargetData)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		pTargetData = pData;
 	}
 	void IMesh::SetAO(const float* pData, uint32_t nCount)
 	{
-		auto* pAO = new float[nCount];
-		memcpy(pAO, pData, nCount * sizeof(float));
-		MoveAO(pAO, nCount);
+
 	}
 	void IMesh::MoveAO(float* pData, uint32_t nCount)
 	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pVertAO)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pVertAO = pData;
+
 	}
 	void IMesh::SetVertColor(const SColor* pData, uint32_t nCount)
 	{
-		auto* pColor = new SColor[nCount];
-		memcpy(pColor, pData, nCount * sizeof(SColor));
-		MoveVertColor(pColor, nCount);
+
 	}
-	void IMesh::MoveVertColor(SColor* pData, uint32_t nCount)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pVertColor)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-		m_pVertColor = pData;
-	}
-	void IMesh::GenVertexBuffer(std::vector<float>& vecOutVertexBuffer, std::vector<uint32_t>& vecOutIndexBuffer, RenderFlagType& nOutFlag, const GenVertexBufferFlag& nInFlag, int nInState) const
-	{
-		vecOutVertexBuffer.clear();
-		vecOutIndexBuffer.clear();
 
-		// 各通道bit对应的数据源 数组索引和bit位一致
-		// 输出顺序与GraphicPass::GenVertexAttributeDesc保持一致 按bit位从小到大排列
-		const float* arrChannelData[VERTEX_CHANNEL_TOTAL_COUNT] = {
-			reinterpret_cast<const float*>(m_pPosition),	// VERT_POSITION
-			reinterpret_cast<const float*>(m_pUV0),		// VERT_UV0
-			reinterpret_cast<const float*>(m_pUV1),		// VERT_UV1
-			reinterpret_cast<const float*>(m_pUVW2),		// VERT_UV2
-			reinterpret_cast<const float*>(m_pUVW3),		// VERT_UV3
-			reinterpret_cast<const float*>(m_pUVW4),		// VERT_UV4
-			reinterpret_cast<const float*>(m_pNormal),		// VERT_NORMAL
-			reinterpret_cast<const float*>(m_pTangent),		// VERT_TANGENT
-			reinterpret_cast<const float*>(m_pBitangent),	// VERT_BITANGENT
-			reinterpret_cast<const float*>(m_pVertColor),	// VERT_COLOR
-			m_pVertAO,										// VERT_AO
-		};
-
-		// 实际写入的通道 决定输出vertex buffer的layout
-		std::vector<uint32_t> vecEmitChannelBit;
-		uint32_t nStride = 0;
-		RenderFlagType nVertexChannelFlag = 0;
-		for (uint32_t i = 0; i < VERTEX_CHANNEL_TOTAL_COUNT; i++)
-		{
-			if ((nInFlag & (1ull << i)) && arrChannelData[i])
-			{
-				vecEmitChannelBit.push_back(i);
-				nVertexChannelFlag |= (1ull << i);
-				nStride += VERTEX_DIMENSION[i];
-			}
-		}
-
-		// 交错排列 每个顶点的各通道按bit位从小到大排列
-		vecOutVertexBuffer.reserve(static_cast<size_t>(nStride) * m_nVertexCount);
-		for (uint32_t v = 0; v < m_nVertexCount; v++)
-		{
-			for (uint32_t nBit : vecEmitChannelBit)
-			{
-				const float* pData = arrChannelData[nBit] + static_cast<size_t>(v) * VERTEX_DIMENSION[nBit];
-				vecOutVertexBuffer.insert(vecOutVertexBuffer.end(), pData, pData + VERTEX_DIMENSION[nBit]);
-			}
-		}
-
-		// 索引buffer
-		if (m_pIndex)
-		{
-			vecOutIndexBuffer.assign(m_pIndex, m_pIndex + m_nIndexCount);
-		}
-
-		// 输出flag 保留顶点通道以外的bit 通道bit更新为实际写入的通道
-		nOutFlag = (nInFlag & ~(static_cast<RenderFlagType>(VertexChannel::VertexChannelMask))) | nVertexChannelFlag;
-	}
-	void IMesh::RebuildVertexBuffer(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount)
+	void IMesh::RebuildVertexBuffer(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount)
 	{
 		RENDERER_ASSERT(vecVertexBuffers.size() == channels.size(), "Vertex Buffer is error.");
 
@@ -397,27 +463,12 @@ namespace LT {
 			return;
 		}
 
-		std::vector<float*> vecSortedVertexBuffers;
-		std::vector<VertexChannel> vecSortedChannels;
+		std::vector<const float*> vecSortedVertexBuffers(vecVertexBuffers.begin(), vecVertexBuffers.end());
+		std::vector<VertexChannel> vecSortedChannels(channels.begin(), channels.end());
 
 		// 按VertexChannel的bit位从小到大排序 输出顺序与GenVertexBuffer保持一致
 		// VertexChannel的值都是2的幂 数值升序即bit位升序
-		std::vector<uint32_t> vecIndex(channels.size());
-		for (uint32_t i = 0; i < vecIndex.size(); i++)
-		{
-			vecIndex[i] = i;
-		}
-		std::sort(vecIndex.begin(), vecIndex.end(), [&channels](uint32_t a, uint32_t b) {
-			return static_cast<uint32_t>(channels[a]) < static_cast<uint32_t>(channels[b]);
-			});
-
-		vecSortedVertexBuffers.reserve(channels.size());
-		vecSortedChannels.reserve(channels.size());
-		for (uint32_t nIndex : vecIndex)
-		{
-			vecSortedVertexBuffers.push_back(vecVertexBuffers[nIndex]);
-			vecSortedChannels.push_back(channels[nIndex]);
-		}
+		SortVertexChannelBuffers(vecSortedChannels, vecSortedVertexBuffers);
 
 		// 计算顶点缓冲大小
 		size_t nSize = 0;
@@ -438,10 +489,18 @@ namespace LT {
 		size_t nOffset = 0;
 		for (int i = 0;i < vecSortedChannels.size();++i ) {
 			VertexChannel eChannel = vecSortedChannels[i];
+			// countr_zero返回低位0的个数 即bit位索引
 			uint32_t nVertexChannelIndex = std::countr_zero(static_cast<uint64_t>(eChannel));
 			RENDERER_ASSERT(nVertexChannelIndex >= 0 && nVertexChannelIndex < VERTEX_CHANNEL_TOTAL_COUNT, "Channel Flag Bit Error");
 			uint32_t nVertexChannelSize = VERTEX_DIMENSION[nVertexChannelIndex] * sizeof(float) * nVertexCount;
-			memcpy(pVertexBuffer.get(), vecSortedVertexBuffers[i], nVertexChannelSize);
+			if (vecSortedVertexBuffers[i])
+			{
+				memcpy(pVertexBuffer.get(), vecSortedVertexBuffers[i], nVertexChannelSize);
+			}
+			else
+			{
+				memset(pVertexBuffer.get(), 0, nVertexChannelSize);
+			}
 
 			nOffset += nVertexChannelSize;
 		}

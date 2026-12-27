@@ -49,23 +49,23 @@ namespace LT {
 		MeshID m_nID;
 		BufferID m_nVertexBuffer;
 		BufferID m_nIndexBuffer;
-		SPosition* m_pPosition;
-		SNormal* m_pNormal;
-		STangent* m_pTangent;
-		SBitangent* m_pBitangent;
-		SUV* m_pUV0;
-		SUV* m_pUV1;
-		SUVW* m_pUVW2;
-		SUVW* m_pUVW3;
-		SUVW* m_pUVW4;
+		const SPosition* m_pPosition;
+		const SNormal* m_pNormal;
+		const STangent* m_pTangent;
+		const SBitangent* m_pBitangent;
+		const SUV* m_pUV0;
+		const SUV* m_pUV1;
+		const SUVW* m_pUVW2;
+		const SUVW* m_pUVW3;
+		const SUVW* m_pUVW4;
 
-		VertexIndex* m_pFaceIndex;
-		SNormal* m_pFaceNormal;
-		STangent* m_pFaceTangent;
-		SBitangent* m_pFaceBitangent;
+		const VertexIndex* m_pFaceIndex;
+		const SNormal* m_pFaceNormal;
+		const STangent* m_pFaceTangent;
+		const SBitangent* m_pFaceBitangent;
 
-		SColor* m_pVertColor;
-		float* m_pVertAO;
+		const SColor* m_pVertColor;
+		const float* m_pVertAO;
 
 		// 顶点的数量
 		// len of m_pPosition array
@@ -86,15 +86,42 @@ namespace LT {
 
 		VertexChannelFlag m_nVertexChannelFlag;
 
+		// 用于返回空指针的引用
+		static const float* s_pDummyPtr;
 	private:
 		void CheckAndAsignVertexCount(uint32_t nCount);
 		void CheckAndAsignFaceCount(uint32_t nCount);
 
 		void RefreshPointers();
+		/// <summary>
+		/// 开辟顶点缓冲通道。
+		/// 如果传入的通道已经存在，则会被无视。
+		/// 如果没有传入数据，则会被初始化为nullptr
+		/// 如果传入的通道不存在，且数据不为nullptr，则数据会被拷贝到新的通道中。
+		/// </summary>
+		/// <param name="channels"></param>
+		/// <param name="vecVertexBuffers"></param>
+		void AddVertexChannels(std::span<VertexChannel> channels, std::span<const float*> vecVertexBuffers);
 
-		void SetVertexBuffer(float* pData, VertexChannel nVertexChannel);
-		void SetVertexBuffers(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels);
+		// TODO: 待实现
+		template<VertexChannel eChannel>
+		const float*& GetVertexChannelRef() {
+			if constexpr (eChannel == VertexChannel::ePosition) {
+				return reinterpret_cast<const float*&>(m_pPosition);
+			}
 
+			return s_pDummyPtr;
+		}
+
+		const float*& GetVertexChannelRef(VertexChannel eChannel);
+
+		template<VertexChannel eChannel>
+		const float* GetVertexChannel() const {
+			return GetVertexChannelRef<eChannel>();
+		}
+
+		void GetVertexChannel(VertexChannel eChannel, const float*& pOutData) const;
+		void GetVertexChannels(std::span<VertexChannel> channels, std::vector<const float*>& vecOutPinters) const;
 	protected:
 		IMesh(MeshID nID);
 	public:
@@ -189,18 +216,27 @@ namespace LT {
 		void SetVertColor(const SColor* pData, uint32_t nCount);
 		void MoveVertColor(SColor* pData, uint32_t nCount);
 		const SColor* GetVertColor() const { return m_pVertColor; }
-
-		// 生成交错排列的顶点buffer(各通道按bit位从小到大排列)和索引buffer
-		// nInFlag指定需要输出的顶点通道 实际输出的通道由nOutFlag返回
-		void GenVertexBuffer(std::vector<float>& vecOutVertexBuffer, std::vector<uint32_t>& vecOutIndexBuffer, RenderFlagType& nOutFlag, const GenVertexBufferFlag& nInFlag, int nInState = 0) const;
 		
 		/// <summary>
 		/// 设置(重置)顶点缓冲
 		/// </summary>
-		/// <param name="vecVertexBuffers">顶点缓冲指针数组。和channels中的枚举一一对应</param>
+		/// <param name="vecVertexBuffers">顶点缓冲指针数组。和channels中的枚举一一对应. 允许传入nullptr</param>
 		/// <param name="channels">顶点缓冲枚举数组。请确保和vecVertexBuffers的缓冲一一对应。请确保枚举有效。</param>
 		/// <param name="nVertexCount">顶点数量。请确保vecVertexBuffers中的buffer尺寸正确。</param>
-		void RebuildVertexBuffer(std::span<float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount);
+		void RebuildVertexBuffer(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount);
+
+		/// <summary>
+		/// 设置顶点缓冲。如果该通道不存在，则直接跳过。
+		/// </summary>
+		/// <param name="pData"></param>
+		/// <param name="nVertexChannel"></param>
+		void SetVertexBuffer(const float* pData, VertexChannel nVertexChannel);
+		/// <summary>
+		/// 设置顶点缓冲。如果该通道不存在，则直接跳过。
+		/// </summary>
+		/// <param name="vecVertexBuffers"></param>
+		/// <param name="channels"></param>
+		void SetVertexBuffers(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels);
 
 		RenderFlagType GetRenderPassFlag(int nFlag = 0) const;
 

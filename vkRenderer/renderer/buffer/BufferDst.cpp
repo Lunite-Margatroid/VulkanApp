@@ -2,6 +2,7 @@
 #include "vkContext.h"
 #include "BufferDst.h"
 #include "StagingBuffer.h"
+#include "BufferManager.h"
 namespace LT {
 	BufferDst::BufferDst(BufferID id)
 		:Buffer(id)
@@ -28,6 +29,22 @@ namespace LT {
 		vk::CommandBuffer vkCmdBuffer = vkContext::BeginSingleTimeCmdBuffer();
 		vkCmdBuffer.copyBuffer(pStagingBuffer->GetNativeBuffer(), m_vkBuffer, vk::BufferCopy(nSrcOffset, nDstOffset, nSize));
 		vkContext::EndSingleTimeCmdBuffer(vkCmdBuffer);
+	}
+
+	void BufferDst::SetBufferData(const void* pData, size_t nSize, size_t nOffset)
+	{
+		if (nSize <= 0)
+			return;
+
+		size_t nSizeBound = nSize + nOffset;
+		if (nSizeBound > m_nSize)
+		{
+			Buffer::SetBufferData(pData, nSize, nOffset);
+		}
+
+		StagingBuffer* pStagingBuffer = BufferManager::CreateStagingBuffer(nSize, pData);
+		DeviceCopy(pStagingBuffer, nSize, 0, nOffset);
+		BufferManager::DeleteBuffer(pStagingBuffer);
 	}
 
 } // namespace LT

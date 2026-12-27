@@ -94,6 +94,11 @@ namespace LT
 	}
 
 	void Buffer::RebuildBuffer(const void* pData, size_t nSize) {
+		if (nSize == m_nSize)
+		{
+			SetBufferData(pData, nSize, 0);
+		}
+
 		Release();
 		m_pBuffer = new uint8_t[nSize];
 		memcpy(m_pBuffer, pData, nSize);

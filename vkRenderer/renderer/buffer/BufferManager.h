@@ -54,7 +54,18 @@ namespace LT {
 				auto iter = mapBuffer.find(nID);
 				if (iter != mapBuffer.end())
 				{
-					return dynamic_cast<TBuffer*>(iter->second);
+					TBuffer* pBuffer = nullptr;
+#ifdef _DEBUG
+					pBuffer = dynamic_cast<TBuffer*>(iter->second);
+					if (pBuffer == nullptr)
+					{
+						LOG_ERROR("Failed to cast buffer to requested type.");
+						RENDERER_ASSERT(false, "Failed to cast buffer to requested type.");
+					}
+#else
+					pBuffer = reinterpret_cast<TBuffer*>(iter->second);
+#endif
+					return pBuffer;
 				}
 			}
 

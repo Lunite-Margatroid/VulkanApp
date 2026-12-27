@@ -86,5 +86,5 @@ local elapsed = 0.0
 function on_update(dt)
 	elapsed = elapsed + dt
 	local spin = elapsed / 4 * math.pi
-	-- engine.camera.position(vec3(math.cos(spin) * 20,8,math.sin(spin)*20))
+	engine.camera.position(vec3(math.cos(spin) * 20,8,math.sin(spin)*20))
 end
