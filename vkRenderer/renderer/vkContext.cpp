@@ -44,15 +44,20 @@ namespace LT {
 
 		LOG_INFO("Create Vk Instance.\n");
 
+		std::vector<const char* > vecExts(extensions);
+#if (LT_VK_DEBUG_EXT)
+			vecExts.push_back(vk::EXTDebugUtilsExtensionName);
+#endif
+
 		try {
-			m_vkInstance = util::CreateVulkanInstance(extensions.data(), extensions.size());
+			m_vkInstance = util::CreateVulkanInstance(vecExts.data(), vecExts.size());
 		}
 		catch (const std::exception& e) {
 			LOG_ERROR("vkInstance Create Failed.\n");
 		}
 
 
-		for (const char* extension : extensions)
+		for (const char* extension : vecExts)
 		{
 			LOG_INFO("Enabled extensions: %s\n", extension);
 		}
@@ -245,6 +250,9 @@ do{\
 		{
 			m_vkQueueForSurface = m_vkDevice.getQueue(m_nQueueIndexForSurface.value(), 0);
 		}
+
+		// 获取Debug Utils函数指针 需要在设备创建之后
+		InitDebugUtil();
 	}
 
 	void vkContext::CreateCommandPool()
@@ -289,6 +297,128 @@ do{\
 		RENDERER_ASSERT(features.get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState, "");
 
 		DeviceMemoryManager::CheckVMASupportedExtension(m_phyDevice);
+	}
+
+	void vkContext::InitDebugUtil()
+	{
+#if LT_VK_DEBUG_EXT
+		auto getProc = [this](const char* name) -> PFN_vkVoidFunction {
+			// VK_EXT_debug_utils 是实例扩展，优先走实例查询
+			PFN_vkVoidFunction p = vkGetInstanceProcAddr(m_vkInstance, name);
+
+			// 兼容性 fallback：某些设备级函数也可通过 device 查询
+			if (!p && m_vkDevice != VK_NULL_HANDLE) {
+				p = vkGetDeviceProcAddr(m_vkDevice, name);
+			}
+			return p;
+			};
+
+		m_sDebugUtilFuncs.fnSetObjectName = reinterpret_cast<PFN_vkSetDebugUtilsObjectNameEXT>(
+			getProc("vkSetDebugUtilsObjectNameEXT"));
+		m_sDebugUtilFuncs.fnSetObjectTag = reinterpret_cast<PFN_vkSetDebugUtilsObjectTagEXT>(
+			getProc("vkSetDebugUtilsObjectTagEXT"));
+		m_sDebugUtilFuncs.fnCmdBeginLabel = reinterpret_cast<PFN_vkCmdBeginDebugUtilsLabelEXT>(
+			getProc("vkCmdBeginDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnCmdEndLabel = reinterpret_cast<PFN_vkCmdEndDebugUtilsLabelEXT>(
+			getProc("vkCmdEndDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnCmdInsertLabel = reinterpret_cast<PFN_vkCmdInsertDebugUtilsLabelEXT>(
+			getProc("vkCmdInsertDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnQueueBeginLabel = reinterpret_cast<PFN_vkQueueBeginDebugUtilsLabelEXT>(
+			getProc("vkQueueBeginDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnQueueEndLabel = reinterpret_cast<PFN_vkQueueEndDebugUtilsLabelEXT>(
+			getProc("vkQueueEndDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnQueueInsertLabel = reinterpret_cast<PFN_vkQueueInsertDebugUtilsLabelEXT>(
+			getProc("vkQueueInsertDebugUtilsLabelEXT"));
+		m_sDebugUtilFuncs.fnSubmitMessage = reinterpret_cast<PFN_vkSubmitDebugUtilsMessageEXT>(
+			getProc("vkSubmitDebugUtilsMessageEXT"));
+		m_sDebugUtilFuncs.fnCreateMessenger = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+			getProc("vkCreateDebugUtilsMessengerEXT"));
+		m_sDebugUtilFuncs.fnDestroyMessenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+			getProc("vkDestroyDebugUtilsMessengerEXT"));
+
+		m_bDebugUitlEnable = 
+			m_sDebugUtilFuncs.fnSetObjectName != nullptr &&
+			m_sDebugUtilFuncs.fnCmdBeginLabel != nullptr &&
+			m_sDebugUtilFuncs.fnCmdEndLabel != nullptr &&
+			m_sDebugUtilFuncs.fnCmdInsertLabel != nullptr
+			;
+
+		if (!m_bDebugUitlEnable)
+		{
+			LOG_WARNING("Debug Util is not supported");
+		}
+
+#endif
+	}
+
+	void vkContext::SetDebugUtilsObjectName(const VkDebugUtilsObjectNameInfoEXT& vkNameInfo)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnSetObjectName)
+		{
+			m_sDebugUtilFuncs.fnSetObjectName(m_vkDevice, &vkNameInfo);
+		}
+#endif
+	}
+
+	void vkContext::CmdBeginDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer, const VkDebugUtilsLabelEXT& vkLabelInfo)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnCmdBeginLabel)
+		{
+			m_sDebugUtilFuncs.fnCmdBeginLabel(vkCommandBuffer, &vkLabelInfo);
+		}
+#endif
+	}
+
+	void vkContext::CmdEndDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnCmdEndLabel)
+		{
+			m_sDebugUtilFuncs.fnCmdEndLabel(vkCommandBuffer);
+		}
+#endif
+	}
+
+	void vkContext::CmdInsertDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer, const VkDebugUtilsLabelEXT& vkLabelInfo)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnCmdInsertLabel)
+		{
+			m_sDebugUtilFuncs.fnCmdInsertLabel(vkCommandBuffer, &vkLabelInfo);
+		}
+#endif
+	}
+
+	void vkContext::QueueBeginDebugUtilsLabel(vk::Queue vkQueue, const VkDebugUtilsLabelEXT& vkLabelInfo)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnQueueBeginLabel && vkQueue)
+		{
+			m_sDebugUtilFuncs.fnQueueBeginLabel(vkQueue, &vkLabelInfo);
+		}
+#endif
+	}
+
+	void vkContext::QueueEndDebugUtilsLabel(vk::Queue vkQueue)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnQueueEndLabel && vkQueue)
+		{
+			m_sDebugUtilFuncs.fnQueueEndLabel(vkQueue);
+		}
+#endif
+	}
+
+	void vkContext::QueueInsertDebugUtilsLabel(vk::Queue vkQueue, const VkDebugUtilsLabelEXT& vkLabelInfo)
+	{
+#if LT_VK_DEBUG_EXT
+		if (m_bDebugUitlEnable && m_sDebugUtilFuncs.fnQueueInsertLabel && vkQueue)
+		{
+			m_sDebugUtilFuncs.fnQueueInsertLabel(vkQueue, &vkLabelInfo);
+		}
+#endif
 	}
 
 	void vkContext::WaitIdel()

@@ -8,12 +8,12 @@
 
 #include "ShaderResourceManager.hpp"
 
+#include "MeshManager.hpp"
+
 namespace LT {
 	EntityRenderMesh::EntityRenderMesh(EntityID nID)
 		:EntityRender3D(nID)
 		,m_refMaterial(INVALID_MATERIAL_ID)
-		,m_pVertexBuffer(nullptr)
-		,m_pIndexBuffer(nullptr)
 	{
 		SetBackCull(m_eRenderPassFlag, false);
 		SetClockwiseFront(m_eRenderPassFlag, false);
@@ -51,25 +51,22 @@ namespace LT {
 		return m_refMaterial.GetID();
 	}
 
-	void EntityRenderMesh::SetVertexBuffer(VertexBuffer* pVertex) {
-		m_pVertexBuffer = pVertex;
-	}
-	void EntityRenderMesh::SetIndexBuffer(IndexBuffer* pIndex) {
-		m_pIndexBuffer = pIndex;
+	void EntityRenderMesh::SetMesh(MeshRef mesh) {
+		m_refMesh = mesh;
 	}
 
 	void EntityRenderMesh::Draw(EntityDrawInfo& sInOutDrawInfo)
 	{
 		CommandBufferWrapper* pCmdBuffer = sInOutDrawInfo.pCommandBuffer;
 
-		pCmdBuffer->BindIndexBuffer(m_pIndexBuffer->GetNativeBuffer(), 0, vk::IndexType::eUint32);
-		std::array<vk::Buffer, 1> vertexBuffers{ m_pVertexBuffer->GetNativeBuffer() };
-		std::array<vk::DeviceSize, 1> vertexOffsets{ 0 };
-		pCmdBuffer->BindVertexBuffers(0, vertexBuffers, vertexOffsets);
+		//pCmdBuffer->BindIndexBuffer(m_pIndexBuffer->GetNativeBuffer(), 0, vk::IndexType::eUint32);
+		//std::array<vk::Buffer, 1> vertexBuffers{ m_pVertexBuffer->GetNativeBuffer() };
+		//std::array<vk::DeviceSize, 1> vertexOffsets{ 0 };
+		//pCmdBuffer->BindVertexBuffers(0, vertexBuffers, vertexOffsets);
 		
+		pCmdBuffer->Bind(m_refMesh);
 		pCmdBuffer->PushConstants(sInOutDrawInfo.vkLayout, vk::ShaderStageFlagBits::eVertex, 0, sizeof(ModelNormalMat), &m_sModelNormalMat);
-
-		pCmdBuffer->DrawIndexed(m_pIndexBuffer->GetIndexCount(), 1, 0, 0, 0);
+		pCmdBuffer->DrawIndexed(m_refMesh->GetIndexCount(), 1, 0, 0, 0);
 
 		//// 设置变换矩阵
 		//sInOutDrawInfo.pRenderView->SetModelMat(m_matModel);

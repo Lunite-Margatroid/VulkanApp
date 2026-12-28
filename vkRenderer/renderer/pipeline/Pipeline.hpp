@@ -37,6 +37,23 @@
 
 namespace LT {
 
+#if LT_VK_DEBUG_EXT
+// Pipeline作用域宏: 构造时在队列上Begin一个Debug Utils标签 析构时End
+// 注意: strPipelineLabel需为字符串字面量(局部类的成员函数不能引用外层函数的自动变量)
+#define PIPELINE_SCOPE(strPipelineLabel) struct ClassPipelineScope{\
+	vk::Queue m_vkQueue;\
+	ClassPipelineScope(){\
+		m_vkQueue = vkContext::GetCmdQueue();\
+		LT_QueueBeginDebugUtilsLabel(m_vkQueue, MakeDebugUtilsLabel(strPipelineLabel));\
+	}\
+	~ClassPipelineScope(){\
+		LT_QueueEndDebugUtilsLabel(m_vkQueue);\
+	}\
+	} objectPipelineScope;
+#else
+#define PIPELINE_SCOPE(strPipelineLabel) ((void)0);
+#endif
+
 	class VertexBuffer;
 	class IndexBuffer;
 	class ConstBuffer;

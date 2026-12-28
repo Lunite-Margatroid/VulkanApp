@@ -231,6 +231,60 @@ namespace LT {
 		return s_pDummyPtr;
 	}
 
+	void IMesh::GetVertexChannel(VertexChannel eChannel, const float*& pOutData) const
+	{
+		pOutData = const_cast<IMesh*>(this)->GetVertexChannelRef(eChannel);
+	}
+
+	void IMesh::RebuildIndexBuffer(const VertexIndex* pIndexBuffer, uint64_t nIndexCount)
+	{
+		if (nIndexCount == 0 || pIndexBuffer == nullptr)
+		{
+			m_nIndexCount = 0;
+			m_pIndex = nullptr;
+			BufferManager::DeleteBuffer(m_nIndexBuffer);
+			m_nIndexBuffer = INVALID_BUFFER_ID;
+			return;
+		}
+
+		IndexBuffer* pBuffer = nullptr;
+		if (m_nIndexBuffer == INVALID_BUFFER_ID)
+		{
+			m_nIndexCount = nIndexCount;
+			if (nIndexCount != 0)
+			{
+				pBuffer = BufferManager::CreateIndexBuffer(m_nIndexCount * sizeof(VertexIndex), pIndexBuffer, m_nIndexCount);
+				m_nIndexBuffer = pBuffer->GetBufferID();
+			}
+		}
+		else
+		{
+			IndexBuffer* pBuffer = nullptr;
+#ifdef _DEBUG
+			pBuffer = dynamic_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nIndexBuffer));
+#else
+			pBuffer = reinterpret_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nIndexBuffer));
+#endif // _DEBUG
+			RENDERER_ASSERT(pBuffer, "Buffer Type Error.");
+
+			if (m_nIndexCount == nIndexCount) {
+				pBuffer->SetBufferData(pIndexBuffer, sizeof(VertexIndex) * m_nIndexCount, 0);
+			}
+			else
+			{
+				BufferManager::RebuildBuffer(m_nIndexBuffer, pIndexBuffer, nIndexCount * sizeof(VertexIndex));
+				m_nIndexCount = nIndexCount;
+				pBuffer->SetIndexCount(m_nIndexCount);
+			}
+		}
+
+		if (pBuffer)
+		{
+			m_pIndex = reinterpret_cast<VertexIndex*>(pBuffer->Data());
+		}
+
+	}
+
 	IMesh::IMesh(MeshID nID)
 		: m_nID(nID)
 		, m_nVertexBuffer(INVALID_BUFFER_ID)
@@ -244,7 +298,7 @@ namespace LT {
 		, m_pUVW2(nullptr)
 		, m_pUVW3(nullptr)
 		, m_pUVW4(nullptr)
-		, m_pFaceIndex(nullptr)
+		, m_pIndex(nullptr)
 		, m_pFaceNormal(nullptr)
 		, m_pFaceTangent(nullptr)
 		, m_pFaceBitangent(nullptr)
@@ -252,10 +306,7 @@ namespace LT {
 		, m_pVertAO(nullptr)
 		, m_nVertexCount(0u)
 		, m_nIndexCount(0u)
-		, m_nFaceCount(0u)
-		, m_nVertexIndexCountOfFace(0u)
 		, m_ePrimitive(vk::PrimitiveTopology::eTriangleList)
-		, m_eFacePrimitive(vk::PrimitiveTopology::eTriangleList)
 		, m_nVertexChannelFlag(0)
 	{
 
@@ -263,43 +314,60 @@ namespace LT {
 
 
 	IMesh::~IMesh() {
+		if (m_nVertexBuffer != INVALID_BUFFER_ID)
+		{
+			BufferManager::DeleteBuffer(m_nVertexBuffer);
+			m_nVertexBuffer = INVALID_BUFFER_ID;
+		}
 
-	}
+		if (m_nIndexBuffer != INVALID_BUFFER_ID)
+		{
+			BufferManager::DeleteBuffer(m_nIndexBuffer);
+			m_nIndexBuffer = INVALID_BUFFER_ID;
+		}
 
-	void IMesh::CheckAndAsignVertexCount(uint32_t nCount)
-	{
-		if (m_nVertexCount == 0u)
-		{
-			m_nVertexCount = nCount;
-		}
-		else
-		{
-			if (m_nVertexCount != nCount)
-			{
-				throw MeshVertexCountError();
-			}
-		}
-	}
-
-	void IMesh::CheckAndAsignFaceCount(uint32_t nCount)
-	{
-		if (m_nFaceCount == 0u)
-		{
-			m_nFaceCount = nCount;
-		}
-		else
-		{
-			if (m_nFaceCount != nCount)
-			{
-				throw MeshFaceCountError();
-			}
-		}
+		m_pPosition = nullptr;
+		m_pNormal = nullptr;
+		m_pTangent = nullptr;
+		m_pBitangent = nullptr;
+		m_pUV0 = nullptr;
+		m_pUV1 = nullptr;
+		m_pUVW2 = nullptr;
+		m_pUVW3 = nullptr;
+		m_pUVW4 = nullptr;
+		m_pIndex = nullptr;
+		m_pFaceNormal = nullptr;
+		m_pFaceTangent = nullptr;
+		m_pFaceBitangent = nullptr;
+		m_pVertColor = nullptr;
+		m_pVertAO = nullptr;
+		m_nVertexCount = 0u;
+		m_nIndexCount = 0u;
+		m_nVertexChannelFlag = 0;
 	}
 
 	void IMesh::RefreshPointers()
 	{
-		if(m_nVertexBuffer == INVALID_BUFFER_ID)
+		if (m_nVertexBuffer == INVALID_BUFFER_ID)
+		{
+			m_pPosition = nullptr;
+			m_pNormal = nullptr;
+			m_pTangent = nullptr;
+			m_pBitangent = nullptr;
+			m_pUV0 = nullptr;
+			m_pUV1 = nullptr;
+			m_pUVW2 = nullptr;
+			m_pUVW3 = nullptr;
+			m_pUVW4 = nullptr;
+			m_pIndex = nullptr;
+			m_pFaceNormal = nullptr;
+			m_pFaceTangent = nullptr;
+			m_pFaceBitangent = nullptr;
+			m_pVertColor = nullptr;
+			m_pVertAO = nullptr;
+
 			return;
+		}
 
 		std::vector<std::pair<size_t, size_t>> vecSizesAndOffsets;
 		CalcVertexChannelsSizeAndOffset(m_nVertexChannelFlag, vecSizesAndOffsets, m_nVertexCount);
@@ -321,7 +389,6 @@ namespace LT {
 				GetVertexChannelRef(static_cast<VertexChannel>(1 << i)) = nullptr;
 			}
 		}
-
 	}
 
 	void IMesh::SetVertexBuffer(const float* pData, VertexChannel nVertexChannel)
@@ -333,95 +400,50 @@ namespace LT {
 
 	// float3
 	void IMesh::SetVertexPosition(const SPosition* pData, uint32_t nCount) {
-		auto* pPosition = new SPosition[nCount];
-		memcpy(pPosition, pData, nCount * sizeof(SPosition));
-		MoveVertexPosition(pPosition, nCount);
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::Position);
 	}
 
-	void IMesh::MoveVertexPosition(SPosition* pData, uint32_t nCount)
-	{
-		CheckAndAsignVertexCount(nCount);
-		if (m_pPosition)
-		{
-			throw MeshRepeatSetMeshData();
-		}
-
-		m_pPosition = pData;
-	}
 
 	void IMesh::SetIndexBuffer(const VertexIndex* pData, uint32_t nCount) {
-		m_nIndexCount = nCount;
-		if (nCount == 0)
-		{
-			BufferManager::DeleteBuffer(m_nVertexBuffer);
-			m_nVertexBuffer = INVALID_BUFFER_ID;
-			return;
-		}
-		if (m_nVertexBuffer == INVALID_BUFFER_ID)
-		{
-			BufferManager::CreateIndexBuffer(m_nIndexCount * sizeof(VertexIndex), pData, m_nIndexCount);
-		}
-		else
-		{
-			BufferManager::RebuildBuffer(m_nVertexBuffer, pData, nCount * sizeof(VertexIndex));
-			IndexBuffer* pIndexBuffer = nullptr;
-#ifdef _DEBUG
-			pIndexBuffer = dynamic_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
-#else
-			pIndexBuffer = reinterpret_cast<IndexBuffer*>(BufferManager::GetBuffer(m_nVertexBuffer));
-#endif // _DEBUG
-			RENDERER_ASSERT(pIndexBuffer, "Buffer Type Error.");
-			pIndexBuffer->SetIndexCount(m_nVertexBuffer);
-			
-		}
-
+		RebuildIndexBuffer(pData, nCount);
 	}
 	const IMesh::VertexIndex* IMesh::GetIndexBuffer() const
 	{
-		Buffer*pBuffer = BufferManager::GetBuffer(m_nIndexBuffer);
-		if (pBuffer)
-		{
-			return reinterpret_cast<IMesh::VertexIndex*>(pBuffer->Data());
-		}
-
-		return nullptr;
+		return m_pIndex;
 	}
 
 	void IMesh::SetPrimitive(vk::PrimitiveTopology ePrimitive) {
 		m_ePrimitive = ePrimitive;
 	}
 	void IMesh::SetNormal(const SNormal* pData, uint32_t nCount) {
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::Normal);
 	}
 
 	void IMesh::SetTangent(const STangent* pData, uint32_t nCount) {
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::Tangent);
 	}
 
 
 	void IMesh::SetBitangent(const SBitangent* pData, uint32_t nCount) {
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::Bitangent);
 	}
 	
-	void IMesh::SetFaces(const IMesh::VertexIndex* pData, uint32_t nCount) {
-
-	}
-
-	void IMesh::SetFacePrimitive(vk::PrimitiveTopology ePrimitive) {
-		m_eFacePrimitive = ePrimitive;
-	}
 	void IMesh::SetFaceNormal(const SNormal* pData, uint32_t nCount) {
-
-
+		// TODO
 	}
 
 	void IMesh::SetFaceTangent(const STangent* pData, uint32_t nCount)
 	{
-
+		// TODO
 	}
 
 	void IMesh::SetFaceBitangent(const SBitangent* pData, uint32_t nCount)
 	{
+		// TODO
 	}
 
 	void IMesh::SetUV(const SUV* pData, uint32_t nCount, int32_t nUVIndex) {
@@ -429,7 +451,8 @@ namespace LT {
 		{
 			return;
 		}
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), static_cast<VertexChannel>((static_cast<int>(VertexChannel::UV) << nUVIndex)));
 	}
 
 	void IMesh::SetUVW(const SUVW* pData, uint32_t nCount, int32_t nUVIndex) {
@@ -437,23 +460,28 @@ namespace LT {
 		{
 			return;
 		}
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), static_cast<VertexChannel>((static_cast<int>(VertexChannel::UV) << nUVIndex)));
 	}
 	void IMesh::SetAO(const float* pData, uint32_t nCount)
 	{
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::AO);
 	}
-	void IMesh::MoveAO(float* pData, uint32_t nCount)
-	{
 
-	}
 	void IMesh::SetVertColor(const SColor* pData, uint32_t nCount)
 	{
-
+		RENDERER_ASSERT(nCount == m_nVertexCount, "Vertex Count Mismatch.");
+		SetVertexBuffer(reinterpret_cast<const float*>(pData), VertexChannel::Color);
 	}
 
 	void IMesh::RebuildVertexBuffer(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels, uint32_t nVertexCount)
 	{
 		RENDERER_ASSERT(vecVertexBuffers.size() == channels.size(), "Vertex Buffer is error.");
+
+		util::Defer defer([this]() {
+			RefreshPointers();
+			});
 
 		m_nVertexCount = nVertexCount;
 		if (nVertexCount == 0)
@@ -495,11 +523,11 @@ namespace LT {
 			uint32_t nVertexChannelSize = VERTEX_DIMENSION[nVertexChannelIndex] * sizeof(float) * nVertexCount;
 			if (vecSortedVertexBuffers[i])
 			{
-				memcpy(pVertexBuffer.get(), vecSortedVertexBuffers[i], nVertexChannelSize);
+				memcpy(pVertexBuffer.get() + nOffset, vecSortedVertexBuffers[i], nVertexChannelSize);
 			}
 			else
 			{
-				memset(pVertexBuffer.get(), 0, nVertexChannelSize);
+				memset(pVertexBuffer.get() + nOffset, 0, nVertexChannelSize);
 			}
 
 			nOffset += nVertexChannelSize;
@@ -526,65 +554,52 @@ namespace LT {
 			{
 				RENDERER_ASSERT(false, "Buffer Type Error.");
 			}
-
 		}
-
-
 	}
 	RenderFlagType IMesh::GetRenderPassFlag(int nFlag) const
 	{
 		// 形参nFlag暂时不使用
 		RenderFlagType nFlagOut = 0;
 
-		// 顶点通道 仅包含实际存在数据的通道
-		if (m_pPosition)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::Position);
-		}
-		if (m_pUV0)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::UV);
-		}
-		if (m_pUV1)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::UV) << 1;
-		}
-		if (m_pUVW2)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::UV) << 2;
-		}
-		if (m_pUVW3)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::UV) << 3;
-		}
-		if (m_pUVW4)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::UV) << 4;
-		}
-		if (m_pNormal)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::Normal);
-		}
-		if (m_pTangent)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::Tangent);
-		}
-		if (m_pBitangent)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::Bitangent);
-		}
-		if (m_pVertColor)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::Color);
-		}
-		if (m_pVertAO)
-		{
-			nFlagOut |= static_cast<RenderFlagType>(VertexChannel::AO);
-		}
+		nFlagOut = m_nVertexChannelFlag;
 
 		// m_pIndex的图元类型
 		SetPrimitiveTopology(nFlagOut, m_ePrimitive);
 
 		return nFlagOut;
+	}
+	std::vector<size_t> IMesh::GetVertexChannelOffsets()
+	{
+		if (m_nVertexBuffer == INVALID_BUFFER_ID)
+		{
+			return std::vector<size_t>();
+		}
+		uint8_t* pData = BufferManager::GetBuffer(m_nVertexBuffer)->Data();
+
+		if (pData)
+		{
+			std::vector<size_t> vecSizes;
+			vecSizes.reserve(VERTEX_CHANNEL_TOTAL_COUNT);
+			for (int i = 0; i < VERTEX_CHANNEL_TOTAL_COUNT; ++i)
+			{
+				VertexChannel eChannel = static_cast<VertexChannel>(1 << i);
+				if (m_nVertexChannelFlag & (static_cast<uint32_t>(eChannel))) {
+					const float* pChannelData = nullptr;
+					GetVertexChannel(eChannel, pChannelData);
+					if (pChannelData)
+					{
+						vecSizes.push_back(reinterpret_cast<const uint8_t*>(pChannelData) - pData);
+					}
+					else
+					{
+						LOG_WARNING("%s. Vertex Channel Buffer is NULL.", __FUNCTION__);
+						vecSizes.push_back(0);
+					}
+				}
+			}
+			return vecSizes;
+		}
+
+		return std::vector<size_t>();
 	}
 } // namespace LT

@@ -10,9 +10,7 @@ namespace LT {
 	class EntityRenderMesh : public EntityRender3D {
 	protected:
 		MaterialRef m_refMaterial;
-		VertexBuffer* m_pVertexBuffer;
-		IndexBuffer* m_pIndexBuffer;
-
+		MeshRef m_refMesh;
 		//std::array<ConstBufferHandle, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrConstBufferVertTrans;
 
 	public:
@@ -27,9 +25,9 @@ namespace LT {
 		void SetMaterial(const MaterialRef& refMtl) override;
 		MaterialRef GetMaterial() const;
 		MaterialID GetMaterialID() const;
-		void SetVertexBuffer(VertexBuffer* pVertex);
-		void SetIndexBuffer(IndexBuffer* pIndex);
 		void Draw(EntityDrawInfo& sInOutDrawInfo) override;
+
+		void SetMesh(MeshRef ref);
 	};
 
 } // namespace

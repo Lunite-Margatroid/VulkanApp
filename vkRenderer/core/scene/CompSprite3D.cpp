@@ -11,7 +11,7 @@
 namespace LT {
 	CompSprite3D::CompSprite3D()
 	:m_matWorld(glm::identity<glm::mat4>()), m_refEntityRender(),
-	m_pVertexBuffer(nullptr), m_pIndexBuffer(nullptr), m_nRenderPassFlag(0) {
+	m_nRenderPassFlag(0) {
 		SetLineWidth(1.f);
 		SetPolygonMode(vk::PolygonMode::eFill);
 		SetBackCull(false);
@@ -19,29 +19,9 @@ namespace LT {
 		SetDepthTestEnable(m_nRenderPassFlag, true);
 	}
 	CompSprite3D::~CompSprite3D() {
-		if (m_pVertexBuffer) {
-			BufferManager::DeleteBuffer(m_pVertexBuffer);
-		}
-
-		if (m_pIndexBuffer)
-		{
-			BufferManager::DeleteBuffer(m_pIndexBuffer);
-		}
-
 	}
 
 	void CompSprite3D::SetMesh(MeshRef refMesh) {
-
-		if (m_pVertexBuffer)
-		{
-			BufferManager::DeleteBuffer(m_pVertexBuffer);
-			m_pVertexBuffer = nullptr;
-		}
-		if (m_pIndexBuffer)
-		{
-			BufferManager::DeleteBuffer(m_pIndexBuffer);
-			m_pIndexBuffer = nullptr;
-		}
 
 		m_refEntityRender = EntityManager::CreateEntityRenderMesh();
 		EntityRenderMesh* pEntity = dynamic_cast<EntityRenderMesh*>(m_refEntityRender.GetPtr());
@@ -50,13 +30,7 @@ namespace LT {
 		m_nRenderPassFlag = (m_nRenderPassFlag & (~VERTEX_CHANNEL_FLAG_MASK)) | nMeshFlag;
 		SetPrimitiveTopology(LT::GetPrimitiveTopology(nMeshFlag));
 
-		auto [pVertexBuffer, pIndexBuffer] = BufferManager::CreateVertexIndexBuffer(refMesh, m_nRenderPassFlag);
-
-		m_pVertexBuffer = pVertexBuffer;
-		m_pIndexBuffer = pIndexBuffer;
-
-		pEntity->SetVertexBuffer(m_pVertexBuffer);
-		pEntity->SetIndexBuffer(m_pIndexBuffer);
+		pEntity->SetMesh(refMesh);
 		pEntity->SetRenderPassFlag(m_nRenderPassFlag);
 
 		if (m_refMtl)

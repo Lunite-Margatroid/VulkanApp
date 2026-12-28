@@ -22,6 +22,8 @@ namespace LT {
 	}
 	void RenderStageOpaqueForward::Execute(StageExecuteInfo& sInOutExecuteInfo)
 	{
+		RENDER_STAGE_SCOPE("RenderStage Opaque Forward");
+
 		//if (sInOutExecuteInfo.mapRenderEntity.size() <= 0)
 		//	return;
 		const FlightFrameIndex nFlightFrameIndex = sInOutExecuteInfo.nFlightFrameIndex;
@@ -113,7 +115,7 @@ namespace LT {
 			for (const auto &[nFlag, pEntity] : entities) {
 				if (nLastFlag != nFlag)
 				{
-					sMtlBindInfo.nFlag = entities.front().first;
+					sMtlBindInfo.nFlag = nFlag;
 					// 这里会更新DescriptorSet
 					// UpdateDescriptorSets会被调用
 					pMaterial->BindShaderResource(sMtlBindInfo);

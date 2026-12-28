@@ -7,7 +7,7 @@ namespace LT {
 		friend class BufferManager;
 
 	protected:
-		// TODO: É¾µôm_nIndexCount
+		// TODO: åˆ æŽ‰m_nIndexCount
 		uint64_t m_nIndexCount;
 
 	protected:

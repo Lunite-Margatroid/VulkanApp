@@ -66,6 +66,12 @@ namespace LT {
 		static vk::Image GetNativeDeviceImage(ImageID nImageID);
 		static vk::ImageView GetNativeDeviceImageView(ImageID nImageID);
 
+		/// <summary>
+		/// 为指定ID的图像设置调试名称(Debug构建下生效)
+		/// 交换链图像ID只会命名当前目标图像
+		/// </summary>
+		static void SetImageName(ImageID nImageID, const char* szName);
+
 		static ImageID RegisterSwapChainImage(SwapChain* pSwapChain);
 		static bool UnregisterSwapChainImage(ImageID nID);
 	};

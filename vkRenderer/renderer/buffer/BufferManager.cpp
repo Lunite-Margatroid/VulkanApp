@@ -69,21 +69,6 @@ namespace LT {
 		return pVertexBuffer;
 	}
 
-	std::pair<VertexBuffer*, IndexBuffer*> BufferManager::CreateVertexIndexBuffer(MeshRef refMesh, int nFlag)
-	{
-		std::vector<float> vertice;
-		std::vector<uint32_t> indice;
-
-		RenderFlagType nOutFlag;
-		RenderFlagType nInFlag = static_cast<RenderFlagType>(VertexChannel::VertexChannelMask);
-		refMesh->GenVertexBuffer(vertice, indice, nOutFlag, nInFlag, nFlag);
-
-		return { 
-			CreateVertexBuffer(vertice.size() * sizeof(decltype(vertice)::value_type), vertice.data(), refMesh->GetVertexCount()),
-			CreateIndexBuffer(indice.size() * sizeof(decltype(indice)::value_type), indice.data(), refMesh->GetIndexCount()) 
-		};
-	}
-
 	StagingBuffer* BufferManager::CreateStagingBuffer(size_t nSize, const void* pData)
 	{
 
@@ -138,6 +123,34 @@ namespace LT {
 			return pBuffer->GetNativeBuffer();
 		}
 		return VK_NULL_HANDLE;
+	}
+
+	void BufferManager::SetBufferName(BufferID nID, const char* szName)
+	{
+#if LT_VK_DEBUG_EXT
+		if (!szName)
+		{
+			return;
+		}
+		Buffer* pBuffer = BufferManager::GetBuffer(nID);
+		if (!pBuffer)
+		{
+			LOG_WARNING("Set Buffer Name. Invalid ID");
+			return;
+		}
+		vk::Buffer vkBuffer = pBuffer->GetNativeBuffer();
+		if (!vkBuffer)
+		{
+			return;
+		}
+
+		VkDebugUtilsObjectNameInfoEXT sNameInfo = {};
+		sNameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+		sNameInfo.objectType = VK_OBJECT_TYPE_BUFFER;
+		sNameInfo.objectHandle = reinterpret_cast<uint64_t>(static_cast<VkBuffer>(vkBuffer));
+		sNameInfo.pObjectName = szName;
+		LT_SetDebugUtilsObjectName(sNameInfo);
+#endif
 	}
 
 	void BufferManager::SetBufferData(BufferID nID, const void* pData, size_t nSize, size_t nOffset)

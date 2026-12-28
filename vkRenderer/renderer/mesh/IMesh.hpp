@@ -59,7 +59,8 @@ namespace LT {
 		const SUVW* m_pUVW3;
 		const SUVW* m_pUVW4;
 
-		const VertexIndex* m_pFaceIndex;
+		const VertexIndex* m_pIndex;
+
 		const SNormal* m_pFaceNormal;
 		const STangent* m_pFaceTangent;
 		const SBitangent* m_pFaceBitangent;
@@ -74,24 +75,14 @@ namespace LT {
 		uint32_t m_nIndexCount;
 
 
-		// Face图元的数量
-		uint32_t m_nFaceCount;
-		// array m_pFaceIndex的len
-		uint32_t m_nVertexIndexCountOfFace;
-
-		// m_pIndex的图元
+		// 图元类型
 		vk::PrimitiveTopology m_ePrimitive;
-		// face的图元
-		vk::PrimitiveTopology m_eFacePrimitive;
 
 		VertexChannelFlag m_nVertexChannelFlag;
 
 		// 用于返回空指针的引用
 		static const float* s_pDummyPtr;
 	private:
-		void CheckAndAsignVertexCount(uint32_t nCount);
-		void CheckAndAsignFaceCount(uint32_t nCount);
-
 		void RefreshPointers();
 		/// <summary>
 		/// 开辟顶点缓冲通道。
@@ -103,25 +94,62 @@ namespace LT {
 		/// <param name="vecVertexBuffers"></param>
 		void AddVertexChannels(std::span<VertexChannel> channels, std::span<const float*> vecVertexBuffers);
 
-		// TODO: 待实现
+		// 根据通道枚举返回对应成员指针的引用
+		// 统一以const float*&的形式返回 便于按通道读写(写入时由调用方保证类型和尺寸一致)
 		template<VertexChannel eChannel>
 		const float*& GetVertexChannelRef() {
-			if constexpr (eChannel == VertexChannel::ePosition) {
+			if constexpr (eChannel == VertexChannel::Position) {
 				return reinterpret_cast<const float*&>(m_pPosition);
 			}
-
-			return s_pDummyPtr;
+			else if constexpr (eChannel == VertexChannel::UV) {
+				return reinterpret_cast<const float*&>(m_pUV0);
+			}
+			else if constexpr (eChannel == static_cast<VertexChannel>(VERTEX_UV1_BIT_FLAG)) {
+				return reinterpret_cast<const float*&>(m_pUV1);
+			}
+			else if constexpr (eChannel == static_cast<VertexChannel>(VERTEX_UV2_BIT_FLAG)) {
+				return reinterpret_cast<const float*&>(m_pUVW2);
+			}
+			else if constexpr (eChannel == static_cast<VertexChannel>(VERTEX_UV3_BIT_FLAG)) {
+				return reinterpret_cast<const float*&>(m_pUVW3);
+			}
+			else if constexpr (eChannel == static_cast<VertexChannel>(VERTEX_UV4_BIT_FLAG)) {
+				return reinterpret_cast<const float*&>(m_pUVW4);
+			}
+			else if constexpr (eChannel == VertexChannel::Normal) {
+				return reinterpret_cast<const float*&>(m_pNormal);
+			}
+			else if constexpr (eChannel == VertexChannel::Tangent) {
+				return reinterpret_cast<const float*&>(m_pTangent);
+			}
+			else if constexpr (eChannel == VertexChannel::Bitangent) {
+				return reinterpret_cast<const float*&>(m_pBitangent);
+			}
+			else if constexpr (eChannel == VertexChannel::Color) {
+				return reinterpret_cast<const float*&>(m_pVertColor);
+			}
+			else if constexpr (eChannel == VertexChannel::AO) {
+				return m_pVertAO;
+			}
+			else {
+				RENDERER_ASSERT(false, "Invalid Vertex Channel.");
+				return s_pDummyPtr;
+			}
 		}
+
 
 		const float*& GetVertexChannelRef(VertexChannel eChannel);
 
 		template<VertexChannel eChannel>
 		const float* GetVertexChannel() const {
-			return GetVertexChannelRef<eChannel>();
+			// 仅读取指针值 通过const_cast复用非const版本的通道映射
+			return const_cast<IMesh*>(this)->GetVertexChannelRef<eChannel>();
 		}
 
 		void GetVertexChannel(VertexChannel eChannel, const float*& pOutData) const;
 		void GetVertexChannels(std::span<VertexChannel> channels, std::vector<const float*>& vecOutPinters) const;
+
+		void RebuildIndexBuffer(const VertexIndex* pIndexBuffer, uint64_t nIndexCount);
 	protected:
 		IMesh(MeshID nID);
 	public:
@@ -133,15 +161,12 @@ namespace LT {
 
 		uint32_t GetVertexCount()const { return m_nVertexCount; }
 		uint32_t GetIndexCount()const { return m_nIndexCount; }
-		uint32_t GetFaceCount()const { return m_nFaceCount; }
-		uint32_t GetVertexIndexCountOfFace()const { return m_nVertexIndexCountOfFace; }
 
 		// float3
 		void SetVertexPosition(const SPosition* pData, uint32_t nCount);
-		// 移交内存所有权
-		void MoveVertexPosition(SPosition* pData, uint32_t nCount);
 		const SPosition* GetVertexPosition()const { return m_pPosition; };
 
+		// 覆盖掉原来的Index
 		void SetIndexBuffer(const VertexIndex* pData, uint32_t nCount);
 		const VertexIndex* GetIndexBuffer()const;
 
@@ -151,55 +176,28 @@ namespace LT {
 		vk::PrimitiveTopology GetPrimitive() const { return m_ePrimitive; }
 
 		void SetNormal(const SNormal* pData, uint32_t nCount);
-		// 移交内存所有权
-		void MoveNormal(SNormal* pData, uint32_t nCount);
 		const SNormal* GetNormal() const { return m_pNormal; }
-
-
 		void SetTangent(const STangent* pData, uint32_t nCount);
-		// 移交内存所有权
-		void MoveTangent(STangent* pData, uint32_t nCount);
 		const STangent* GetTangent() const { return m_pTangent; }
-
 		void SetBitangent(const SBitangent* pData, uint32_t nCount);
-		// 移交内存所有权
-		void MoveBitangent(SBitangent* pData, uint32_t nCount);
 		const SBitangent* GetBitangent() const { return m_pBitangent; }
 
 
-		// face
-		// 0xffffffffu 图元重启动
-		void SetFaces(const VertexIndex* pData, uint32_t nCount);
-		// 设置面索引 移交内存所有权
-		void MoveFaces(VertexIndex* pData, uint32_t nCount);
-		const VertexIndex* GetFaces() { return m_pFaceIndex; }
-
-		// 一般是 eTriangleList, eTriangleStrip或eTriangleFan 不保证其他类型的三角图元正确
-		void SetFacePrimitive(vk::PrimitiveTopology ePrimitive);
-		vk::PrimitiveTopology GetFacePrimitive() const { return m_eFacePrimitive; }
-
-
 		void SetFaceNormal(const SNormal* pData, uint32_t nCount);
-		// 设置面法线 移交内存所有权
-		void MoveFaceNormal(SNormal* pData, uint32_t nCount);
 		const SNormal* GetFaceNormal()const { return m_pFaceNormal; }
 
 		void SetFaceTangent(const STangent* pData, uint32_t nCount);
-		void MoveFaceTangent(STangent* pData, uint32_t nCount);
 		const STangent* GetFaceTangent() const { return m_pFaceTangent; }
 
 		void SetFaceBitangent(const SBitangent* pData, uint32_t nCount);
-		void MoveFaceBitangent(SBitangent* pData, uint32_t nCount);
 		const SBitangent* GetFaceBitangent() const { return m_pFaceBitangent; }
 
 		// 设置UV
 		// nUVIndex只能是{0,1}
 		void SetUV(const SUV* pData, uint32_t nCount, int32_t nUVIndex);
-		void MoveUV(SUV* pData, uint32_t nCount, int32_t nUVIndex);
 
 		// nUVIndex只能是{2,3,4}
 		void SetUVW(const SUVW* pData, uint32_t nCount, int32_t nUVIndex);
-		void MoveUVW(SUVW* pData, uint32_t nCount, int32_t nUVIndex);
 
 
 		const SUV* GetUV0() const { return m_pUV0; }
@@ -209,12 +207,9 @@ namespace LT {
 		const SUVW* GetUVW4() const { return m_pUVW4; }
 
 		void SetAO(const float* pData, uint32_t nCount);
-		void MoveAO(float* pData, uint32_t);
-
 		const float* GetAO() const { return m_pVertAO; }
 
 		void SetVertColor(const SColor* pData, uint32_t nCount);
-		void MoveVertColor(SColor* pData, uint32_t nCount);
 		const SColor* GetVertColor() const { return m_pVertColor; }
 		
 		/// <summary>
@@ -239,6 +234,11 @@ namespace LT {
 		void SetVertexBuffers(std::span<const float*> vecVertexBuffers, std::span<VertexChannel> channels);
 
 		RenderFlagType GetRenderPassFlag(int nFlag = 0) const;
+		VertexChannelFlag GetVertexChannelFlag() const { return m_nVertexChannelFlag; }
 
+		BufferID GetVertexBufferDeviceID() const { return m_nVertexBuffer; }
+		BufferID GetIndexBufferDeviceID() const { return m_nIndexBuffer; }
+
+		std::vector<size_t> GetVertexChannelOffsets();
 	};
 } // namespace LT

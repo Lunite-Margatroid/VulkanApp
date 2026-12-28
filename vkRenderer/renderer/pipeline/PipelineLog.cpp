@@ -88,15 +88,21 @@ namespace LT {
 		m_bLogLineDirt = true;
 
 		size_t nCharCount = std::min(strLine.size(), static_cast<size_t>(LOG_PASS_MAX_CHAR_COUNT));
-
-		struct TextQuadVertex {
+		struct TexPos {
 			float posX;
 			float posY;
+		};
+
+		struct TexUV {
 			float uvX;
 			float uvY;
 		};
 
-		std::vector<TextQuadVertex> vecBuffer(nCharCount * 6);
+
+		std::vector<float> vecBuffer(nCharCount * 6 * 4);
+		TexPos* pPosBuffer = reinterpret_cast<TexPos*>(vecBuffer.data());
+		TexUV* pUVBuffer = reinterpret_cast<TexUV*>(vecBuffer.data() + 6 * 2);
+
 		float cursorX = 0.f;
 		float cursorY = m_fCellHeight / 3.f;
 
@@ -122,57 +128,63 @@ namespace LT {
 			// 6 vertices for the quad
 			// leftBottom
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar];
-				vertex.posX = posLeft;
-				vertex.posY = posBottom;
-				vertex.uvX = uvLeft;
-				vertex.uvY = uvBottom;
+				TexPos& pos = pPosBuffer[i * nStridePerChar];
+				TexUV& uv = pUVBuffer[i * nStridePerChar];
+				pos.posX = posLeft;
+				pos.posY = posBottom;
+				uv.uvX = uvLeft;
+				uv.uvY = uvBottom;
 			}
 			// RightTop
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar + 1];
-				vertex.posX = posRight;
-				vertex.posY = posTop;
-				vertex.uvX = uvRight;
-				vertex.uvY = uvTop;
+				TexPos& pos = pPosBuffer[i * nStridePerChar + 1];
+				TexUV& uv = pUVBuffer[i * nStridePerChar + 1];
+				pos.posX = posRight;
+				pos.posY = posTop;
+				uv.uvX = uvRight;
+				uv.uvY = uvTop;
 			}
 			// LeftTop
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar + 2];
-				vertex.posX = posLeft;
-				vertex.posY = posTop;
-				vertex.uvX = uvLeft;
-				vertex.uvY = uvTop;
+				TexPos& pos = pPosBuffer[i * nStridePerChar + 2];
+				TexUV& uv = pUVBuffer[i * nStridePerChar + 2];
+				pos.posX = posLeft;
+				pos.posY = posTop;
+				uv.uvX = uvLeft;
+				uv.uvY = uvTop;
 			}
 			// leftBottom
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar + 3];
-				vertex.posX = posLeft;
-				vertex.posY = posBottom;
-				vertex.uvX = uvLeft;
-				vertex.uvY = uvBottom;
+				TexPos& pos = pPosBuffer[i * nStridePerChar + 3];
+				TexUV& uv = pUVBuffer[i * nStridePerChar + 3];
+				pos.posX = posLeft;
+				pos.posY = posBottom;
+				uv.uvX = uvLeft;
+				uv.uvY = uvBottom;
 			}
 			// RightBottom
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar + 4];
-				vertex.posX = posRight;
-				vertex.posY = posBottom;
-				vertex.uvX = uvRight;
-				vertex.uvY = uvBottom;
+				TexPos& pos = pPosBuffer[i * nStridePerChar + 4];
+				TexUV& uv = pUVBuffer[i * nStridePerChar + 4];
+				pos.posX = posRight;
+				pos.posY = posBottom;
+				uv.uvX = uvRight;
+				uv.uvY = uvBottom;
 			}
 			// RightTop
 			{
-				TextQuadVertex& vertex = vecBuffer[i * nStridePerChar + 5];
-				vertex.posX = posRight;
-				vertex.posY = posTop;
-				vertex.uvX = uvRight;
-				vertex.uvY = uvTop;
+				TexPos& pos = pPosBuffer[i * nStridePerChar + 5];
+				TexUV& uv = pUVBuffer[i * nStridePerChar + 5];
+				pos.posX = posRight;
+				pos.posY = posTop;
+				uv.uvX = uvRight;
+				uv.uvY = uvTop;
 			}
 
 			cursorX += metrics.horiAdvance;
 		}
 
-		VertexBuffer* pVertexBuffer = BufferManager::CreateVertexBuffer(vecBuffer.size() * sizeof(TextQuadVertex), vecBuffer.data(), nCharCount * 6);
+		VertexBuffer* pVertexBuffer = BufferManager::CreateVertexBuffer(vecBuffer.size() * sizeof(float), vecBuffer.data(), nCharCount * 6);
 		BufferID nVertexBuffer = pVertexBuffer->GetBufferID();
 		EntityRef refEntity = EntityManager::CreateEntityRenderLogLine();
 		auto* pEntity = reinterpret_cast<EntityRenderLogLine*>(refEntity.GetPtr());
@@ -198,6 +210,8 @@ namespace LT {
 	}
 
 	void PipelineLog::Execute(PipelineExecuteInfo& sInOutPipelineInfo) {
+		PIPELINE_SCOPE("Pipeline Log");
+
 		FlightFrameIndex nFlightFrameIndex = sInOutPipelineInfo.nFightFrameIndex;
 
 		if (m_bLogLineDirt)

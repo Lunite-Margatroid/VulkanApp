@@ -82,6 +82,8 @@ namespace LT {
 	}
 	void LT::RenderStageLog::Execute(StageExecuteInfo& sInOutExecuteInfo)
 	{
+		RENDER_STAGE_SCOPE("RenderStage Log");
+
 		if (sInOutExecuteInfo.mapRenderEntity.size() <= 0) return;
 
 		const FlightFrameIndex nFlightFrameIndex = sInOutExecuteInfo.nFlightFrameIndex;

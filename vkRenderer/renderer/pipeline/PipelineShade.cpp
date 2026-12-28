@@ -62,6 +62,8 @@ namespace LT {
 
 	void PipelineShade::Execute(PipelineExecuteInfo& sInOutPipelineInfo)
 	{
+		PIPELINE_SCOPE("Pipeline Shade");
+
 		// 更新Trans Buffer
 		ShaderResourceManager::UpdateTransBuffer(
 			sInOutPipelineInfo.pRenderView->GetTransBufferHandle(sInOutPipelineInfo.nFightFrameIndex), sInOutPipelineInfo.pRenderView->GetTransBuffer());

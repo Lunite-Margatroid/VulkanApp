@@ -68,7 +68,7 @@ namespace LT {
 			}
 		}
 
-		operator bool() const {
+		explicit operator bool() const {
 			return m_nID != INVALID_ITEM_ID;
 		}
 	};

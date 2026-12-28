@@ -33,14 +33,24 @@ namespace LT {
 
 		static VertexBuffer* CreateVertexBuffer(size_t nSize, const void *pData, uint64_t vertexCount);
 		static DynamicVertexBuffer* CreateDynamicVertexBuffer(size_t nSize, const void* pData, uint64_t vertexCount);
-		static std::pair<VertexBuffer*, IndexBuffer*> CreateVertexIndexBuffer(MeshRef refMesh, int nFlag = 0);
 		static StagingBuffer* CreateStagingBuffer(size_t nSize, const void* pData);
 		static IndexBuffer* CreateIndexBuffer(size_t nSize, const void* pData, uint64_t indexCount);
 		static ConstBuffer* CreateConstBuffer(size_t nSize, const void* pData);
 
 		static vk::Buffer GetNativeDeviceBuffer(BufferID nID);
 
+		/// <summary>
+		/// 为指定ID的Buffer设置调试名称(Debug构建下生效)
+		/// </summary>
+		static void SetBufferName(BufferID nID, const char* szName);
+
 		static void SetBufferData(BufferID nID, const void* pData, size_t nSize, size_t nOffset);
+		/// <summary>
+		/// 保留id 重置Buffer size 和 content
+		/// </summary>
+		/// <param name="nID"></param>
+		/// <param name="pData"></param>
+		/// <param name="nSize"></param>
 		static void RebuildBuffer(BufferID nID, const void* pData, size_t nSize);
 
 		static Buffer* GetBuffer(BufferID nID);

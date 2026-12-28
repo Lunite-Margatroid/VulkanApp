@@ -69,9 +69,23 @@ namespace LT {
 			20, 21, 22, 22, 21, 23,
 		};
 
-		refMesh->SetVertexPosition(arrPosition, 24);
-		refMesh->SetNormal(arrNormal, 24);
-		refMesh->SetUV(arrUV, 24, 0);
+
+		std::array<const float*, 3> arrVertexChannelPtrs{
+			reinterpret_cast<const float*>(arrPosition),
+			reinterpret_cast<const float*>(arrNormal),
+			reinterpret_cast<const float*>(arrUV) };
+
+		std::array<VertexChannel, 3> arrChannels{
+			VertexChannel::Position,
+			VertexChannel::Normal,
+			VertexChannel::UV };
+
+		refMesh->RebuildVertexBuffer(
+			arrVertexChannelPtrs,
+			arrChannels,
+			24
+		);
+
 		refMesh->SetIndexBuffer(arrIndex, 36);
 		refMesh->SetPrimitive(vk::PrimitiveTopology::eTriangleList);
 
@@ -173,9 +187,23 @@ namespace LT {
 			vecIndex[nIndexPos++] = RingVertexIndex(nLatSubdivision, (j + 1) % nLongSubdivision);
 		}
 
-		refMesh->SetVertexPosition(vecPosition.data(), nVertexCount);
-		refMesh->SetNormal(vecNormal.data(), nVertexCount);
-		refMesh->SetUV(vecUV.data(), nVertexCount, 0);
+
+		std::array<const float*, 3> arrVertexChannelPtrs{
+			reinterpret_cast<const float*>(vecPosition.data()),
+			reinterpret_cast<const float*>(vecNormal.data()),
+			reinterpret_cast<const float*>(vecUV.data()) };
+
+		std::array<VertexChannel, 3> arrChannels{
+			VertexChannel::Position,
+			VertexChannel::Normal,
+			VertexChannel::UV };
+
+		refMesh->RebuildVertexBuffer(
+			arrVertexChannelPtrs,
+			arrChannels,
+			nVertexCount
+		);
+
 		refMesh->SetIndexBuffer(vecIndex.data(), static_cast<uint32_t>(vecIndex.size()));
 		refMesh->SetPrimitive(vk::PrimitiveTopology::eTriangleList);
 
@@ -206,9 +234,25 @@ namespace LT {
 			0, 1, 2,  2, 1, 3,
 		};
 
-		refMesh->SetVertexPosition(arrPosition, 4);
-		refMesh->SetNormal(arrNormal, 4);
-		refMesh->SetUV(arrUV, 4, 0);
+		std::array<const float*, 3> arrVertexChannelPtrs{
+			reinterpret_cast<const float*>(arrPosition),
+			reinterpret_cast<const float*>(arrNormal),
+			reinterpret_cast<const float*>(arrUV) };
+
+		std::array<VertexChannel, 3> arrChannels{
+			VertexChannel::Position,
+			VertexChannel::Normal,
+			VertexChannel::UV };
+
+		refMesh->RebuildVertexBuffer(
+			arrVertexChannelPtrs,
+			arrChannels,
+			4
+		);
+
+		//refMesh->SetVertexPosition(arrPosition, 4);
+		//refMesh->SetNormal(arrNormal, 4);
+		//refMesh->SetUV(arrUV, 4, 0);
 		refMesh->SetIndexBuffer(arrIndex, 6);
 		refMesh->SetPrimitive(vk::PrimitiveTopology::eTriangleList);
 

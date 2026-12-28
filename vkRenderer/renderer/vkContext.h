@@ -1,9 +1,38 @@
 #pragma once
 #include "CommandBufferWrapper.hpp"
 
+#ifdef _DEBUG
+
+#define LT_VK_DEBUG_EXT 1
+
+#else
+
+#define LT_VK_DEBUG_EXT 0
+
+#endif
 
 namespace LT {
 #define VK_CONTEXT_DEVICE vk::Device& device = vkContext::GetVkDevice()
+#if LT_VK_DEBUG_EXT
+// 转发给vkContext对应的Debug Utils接口(内部通过函数指针调用)
+#define LT_SetDebugUtilsObjectName(...) vkContext::GetInstance().SetDebugUtilsObjectName(__VA_ARGS__)
+#define LT_CmdBeginDebugUtilsLabel(...) vkContext::GetInstance().CmdBeginDebugUtilsLabel(__VA_ARGS__)
+#define LT_CmdEndDebugUtilsLabel(...) vkContext::GetInstance().CmdEndDebugUtilsLabel(__VA_ARGS__)
+#define LT_CmdInsertDebugUtilsLabel(...) vkContext::GetInstance().CmdInsertDebugUtilsLabel(__VA_ARGS__)
+#define LT_QueueBeginDebugUtilsLabel(...) vkContext::GetInstance().QueueBeginDebugUtilsLabel(__VA_ARGS__)
+#define LT_QueueEndDebugUtilsLabel(...) vkContext::GetInstance().QueueEndDebugUtilsLabel(__VA_ARGS__)
+#define LT_QueueInsertDebugUtilsLabel(...) vkContext::GetInstance().QueueInsertDebugUtilsLabel(__VA_ARGS__)
+#else
+// Release下为空操作 不会对参数求值
+#define LT_SetDebugUtilsObjectName(...) ((void)0)
+#define LT_CmdBeginDebugUtilsLabel(...) ((void)0)
+#define LT_CmdEndDebugUtilsLabel(...) ((void)0)
+#define LT_CmdInsertDebugUtilsLabel(...) ((void)0)
+#define LT_QueueBeginDebugUtilsLabel(...) ((void)0)
+#define LT_QueueEndDebugUtilsLabel(...) ((void)0)
+#define LT_QueueInsertDebugUtilsLabel(...) ((void)0)
+#endif
+
 
 	static uint32_t GetLastFlightFrameIndex(uint32_t nIndex) {
 		return (nIndex + RENDERER_DEFAULT_FLIGHT_FRAME_NUM - 1) % RENDERER_DEFAULT_FLIGHT_FRAME_NUM;
@@ -41,6 +70,26 @@ namespace LT {
 		// 是否支持各向异性采样
 		// CheckPhysicalDeivceFeatures会修改该字段
 		bool m_bIsAnisotropySampleSupported;
+	private:
+		// debug uitls 扩展函数
+#if LT_VK_DEBUG_EXT
+		struct DebugUtilsFuncs {
+			PFN_vkSetDebugUtilsObjectNameEXT      fnSetObjectName = nullptr;
+			PFN_vkSetDebugUtilsObjectTagEXT       fnSetObjectTag = nullptr;
+			PFN_vkCmdBeginDebugUtilsLabelEXT      fnCmdBeginLabel = nullptr;
+			PFN_vkCmdEndDebugUtilsLabelEXT        fnCmdEndLabel = nullptr;
+			PFN_vkCmdInsertDebugUtilsLabelEXT     fnCmdInsertLabel = nullptr;
+			PFN_vkQueueBeginDebugUtilsLabelEXT    fnQueueBeginLabel = nullptr;
+			PFN_vkQueueEndDebugUtilsLabelEXT      fnQueueEndLabel = nullptr;
+			PFN_vkQueueInsertDebugUtilsLabelEXT   fnQueueInsertLabel = nullptr;
+			PFN_vkSubmitDebugUtilsMessageEXT      fnSubmitMessage = nullptr;
+			PFN_vkCreateDebugUtilsMessengerEXT    fnCreateMessenger = nullptr;
+			PFN_vkDestroyDebugUtilsMessengerEXT   fnDestroyMessenger = nullptr;
+		}
+		m_sDebugUtilFuncs;
+
+		bool m_bDebugUitlEnable = false;
+#endif
 
 	private:
 		vkContext(const std::vector<const char* >& extensions);
@@ -55,6 +104,7 @@ namespace LT {
 
 		void CheckPhysicalDeivceFeatures();
 
+		void InitDebugUtil();
 
 	public:
 		// 找到了一个同时支持Surface和Graphics的Queue且只创建了一个Queue
@@ -65,6 +115,14 @@ namespace LT {
 		}
 
 		~vkContext();
+
+		void SetDebugUtilsObjectName(const VkDebugUtilsObjectNameInfoEXT& vkNameInfo);
+		void CmdBeginDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer, const VkDebugUtilsLabelEXT& vkLabelInfo);
+		void CmdEndDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer);
+		void CmdInsertDebugUtilsLabel(vk::CommandBuffer vkCommandBuffer, const VkDebugUtilsLabelEXT& vkLabelInfo);
+		void QueueBeginDebugUtilsLabel(vk::Queue vkQueue, const VkDebugUtilsLabelEXT& vkLabelInfo);
+		void QueueEndDebugUtilsLabel(vk::Queue vkQueue);
+		void QueueInsertDebugUtilsLabel(vk::Queue vkQueue, const VkDebugUtilsLabelEXT& vkLabelInfo);
 
 		// ------------ 静态 ----------------------
 	private:

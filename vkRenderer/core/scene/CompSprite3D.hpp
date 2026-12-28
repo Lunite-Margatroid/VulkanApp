@@ -14,8 +14,6 @@ namespace LT {
 	private:
 		glm::mat4 m_matWorld; // Sprite3D的世界变换矩阵
 		EntityRef m_refEntityRender; // 关联的渲染实体
-		VertexBuffer* m_pVertexBuffer;
-		IndexBuffer* m_pIndexBuffer;
 
 		RenderPassFlag m_nRenderPassFlag;
 		MaterialRef m_refMtl;

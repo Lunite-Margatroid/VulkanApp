@@ -97,6 +97,7 @@ namespace LT
 		if (nSize == m_nSize)
 		{
 			SetBufferData(pData, nSize, 0);
+			return;
 		}
 
 		Release();

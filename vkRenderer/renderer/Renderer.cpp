@@ -32,13 +32,11 @@ namespace LT {
 		m_refRectangleMesh = MeshManager::CreatePlane(2.f);
 		m_refSphereMesh = MeshManager::CreateSphere(1.f, 16, 8);
 
-		auto [pRectVertex, pRectIndex] = BufferManager::CreateVertexIndexBuffer(m_refRectangleMesh);
-		m_pRectVertex = pRectVertex;
-		m_pRectIndex = pRectIndex;
+		m_pRectVertex = BufferManager::GetBuffer<VertexBuffer>(m_refRectangleMesh->GetVertexBufferDeviceID());
+		m_pRectIndex = BufferManager::GetBuffer<IndexBuffer>(m_refRectangleMesh->GetIndexBufferDeviceID());
 
-		auto [pSphereVertex, pSphereIndex] = BufferManager::CreateVertexIndexBuffer(m_refSphereMesh);
-		m_pSphereVertex = pSphereVertex;
-		m_pSphereIndex = pSphereIndex;
+		m_pSphereVertex = BufferManager::GetBuffer<VertexBuffer>(m_refSphereMesh->GetVertexBufferDeviceID());
+		m_pSphereIndex = BufferManager::GetBuffer<IndexBuffer>(m_refSphereMesh->GetIndexBufferDeviceID());
 
 		EntityRef tempEntity = EntityManager::CreateEntityRenderLight();
 		RenderPassFlag nLgihtObjFlag = reinterpret_cast<EntityRenderLight*>(EntityManager::GetEntity(tempEntity.GetID()))->GetRenderPassFlag();
@@ -118,16 +116,14 @@ namespace LT {
 					EntityRenderLight* pEntityLight = reinterpret_cast<EntityRenderLight*>(m_vecLight[nLightEntityCount - 1].GetPtr());
 #endif
 					if (sLightBuffer.nLightType == LightType::eLightSphere) {
-						pEntityLight->SetVertexBuffer(m_pSphereVertex);
-						pEntityLight->SetIndexBuffer(m_pSphereIndex);
+						pEntityLight->SetMesh(m_refSphereMesh);
 
 						matTrans = glm::translate(
 							glm::scale(matTrans, glm::vec3(sLightBuffer.radius)),
 							glm::vec3( sLightBuffer.position[0], sLightBuffer.position[1], sLightBuffer.position[2]));
 					}
 					else if (sLightBuffer.nLightType == LightType::eLightRect) {
-						pEntityLight->SetVertexBuffer(m_pRectVertex);
-						pEntityLight->SetIndexBuffer(m_pRectIndex);
+						pEntityLight->SetMesh(m_refRectangleMesh);
 						matTrans =
 							glm::eulerAngleZYX(sLightBuffer.direction[2], sLightBuffer.direction[1], sLightBuffer.direction[0])
 							* glm::scale(matTrans, glm::vec3(sLightBuffer.rectU, 1.f, sLightBuffer.rectV));

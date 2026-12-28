@@ -3,10 +3,72 @@
 #include "DeviceImage.h"
 #include "renderView/RenderView.hpp"
 #include "FenceManager.hpp"
+#include "vkContext.h"
 
 #include "TransitionPass.hpp"
 
 namespace LT {
+#if LT_VK_DEBUG_EXT
+	// 根据字符串生成Debug Utils标签(名称 + 由字符串哈希随机生成的颜色 相同字符串颜色固定)
+	inline VkDebugUtilsLabelEXT MakeDebugUtilsLabel(const char* szLabel)
+	{
+		// FNV-1a 64位哈希
+		uint64_t nHash = 14695981039346656037ull;
+		if (szLabel)
+		{
+			for (const unsigned char* p = reinterpret_cast<const unsigned char*>(szLabel); *p != '\0'; ++p)
+			{
+				nHash ^= static_cast<uint64_t>(*p);
+				nHash *= 1099511628211ull;
+			}
+		}
+
+		// 由哈希的不同位段决定色相/饱和度/明度 保证颜色明亮且易于区分
+		const float fHue = static_cast<float>(nHash & 0xFFFFull) / 65536.f;
+		const float fSat = 0.55f + 0.35f * static_cast<float>((nHash >> 16) & 0xFFull) / 255.f;
+		const float fVal = 0.75f + 0.25f * static_cast<float>((nHash >> 24) & 0xFFull) / 255.f;
+
+		// HSV -> RGB
+		const float fH = fHue * 6.f;
+		const int nSector = static_cast<int>(fH) % 6;
+		const float fF = fH - static_cast<float>(static_cast<int>(fH));
+		const float fP = fVal * (1.f - fSat);
+		const float fQ = fVal * (1.f - fSat * fF);
+		const float fT = fVal * (1.f - fSat * (1.f - fF));
+
+		VkDebugUtilsLabelEXT sLabelInfo = {};
+		sLabelInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+		sLabelInfo.pLabelName = szLabel;
+		switch (nSector)
+		{
+		case 0: sLabelInfo.color[0] = fVal; sLabelInfo.color[1] = fT; sLabelInfo.color[2] = fP; break;
+		case 1: sLabelInfo.color[0] = fQ; sLabelInfo.color[1] = fVal; sLabelInfo.color[2] = fP; break;
+		case 2: sLabelInfo.color[0] = fP; sLabelInfo.color[1] = fVal; sLabelInfo.color[2] = fT; break;
+		case 3: sLabelInfo.color[0] = fP; sLabelInfo.color[1] = fQ; sLabelInfo.color[2] = fVal; break;
+		case 4: sLabelInfo.color[0] = fT; sLabelInfo.color[1] = fP; sLabelInfo.color[2] = fVal; break;
+		default: sLabelInfo.color[0] = fVal; sLabelInfo.color[1] = fP; sLabelInfo.color[2] = fQ; break;
+		}
+		sLabelInfo.color[3] = 1.f;
+		return sLabelInfo;
+	}
+
+// Stage作用域宏: 构造时在队列上Begin一个Debug Utils标签 析构时End
+// 注意: strStageLabel需为字符串字面量(局部类的成员函数不能引用外层函数的自动变量)
+#define RENDER_STAGE_SCOPE(strStageLabel) struct ClassStageScope{\
+	vk::Queue m_vkQueue;\
+	ClassStageScope(){\
+		m_vkQueue = vkContext::GetCmdQueue();\
+		LT_QueueBeginDebugUtilsLabel(m_vkQueue, MakeDebugUtilsLabel(strStageLabel));\
+	}\
+	~ClassStageScope(){\
+		LT_QueueEndDebugUtilsLabel(m_vkQueue);\
+	}\
+	} objectStageScope;
+#else
+#define RENDER_STAGE_SCOPE(strStageLabel) ((void)0);
+#endif
+
+
 	class EntityRender;
 
 	class Pipeline;

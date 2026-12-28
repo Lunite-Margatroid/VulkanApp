@@ -42,6 +42,8 @@ namespace LT {
 			Buffer::SetBufferData(pData, nSize, nOffset);
 		}
 
+		memcpy(m_pBuffer + nOffset, pData, nSize);
+
 		StagingBuffer* pStagingBuffer = BufferManager::CreateStagingBuffer(nSize, pData);
 		DeviceCopy(pStagingBuffer, nSize, 0, nOffset);
 		BufferManager::DeleteBuffer(pStagingBuffer);

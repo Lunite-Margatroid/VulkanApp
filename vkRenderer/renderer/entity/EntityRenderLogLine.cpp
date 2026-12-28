@@ -16,8 +16,8 @@ namespace LT {
 		if (m_pVertexBuffer)
 		{
 			CommandBufferWrapper* pCmdBuffer = sInOutDrawInfo.pCommandBuffer;
-			std::array<vk::Buffer, 1> arrVertexBuffer{ m_pVertexBuffer->GetNativeBuffer() };
-			std::array<vk::DeviceSize, 1> arrVertexBufferOffset{ 0 };
+			std::array<vk::Buffer, 2> arrVertexBuffer{ m_pVertexBuffer->GetNativeBuffer(), m_pVertexBuffer->GetNativeBuffer()};
+			std::array<vk::DeviceSize, 2> arrVertexBufferOffset{ 0 , m_pVertexBuffer->GetVertexCount() * 2 * sizeof(float) };
 			pCmdBuffer->BindVertexBuffers(0, arrVertexBuffer, arrVertexBufferOffset);
 			pCmdBuffer->PushConstants(sInOutDrawInfo.vkLayout, vk::ShaderStageFlagBits::eVertex, 0, static_cast<uint32_t>(sizeof(ModelMat2D)), &m_matModel);
 			pCmdBuffer->Draw(m_pVertexBuffer->GetVertexCount(), 1, 0, 0);

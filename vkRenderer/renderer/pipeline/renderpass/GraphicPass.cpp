@@ -476,30 +476,39 @@ namespace LT {
 
 	void GraphicPass::GenVertexAttributeDesc(VertexChannelFlag nVertexChannelFlag, std::vector<vk::VertexInputBindingDescription>& vecInputBindDesc, std::vector<vk::VertexInputAttributeDescription>& vertDesc)
 	{
-
 		vecInputBindDesc.clear();
 		vertDesc.clear();
-
-		uint32_t nLocationCount = 0;
-		uint32_t nBindingCount = 0;
-		uint32_t nOffset = 0;
 
 		vk::Format arrFormats[5] = {
 			vk::Format::eUndefined, vk::Format::eR32Sfloat, vk::Format::eR32G32Sfloat, vk::Format::eR32G32B32Sfloat, vk::Format::eR32G32B32A32Sfloat 
 		};
 
+		uint32_t nBindingIndex = 0;
 		for (uint32_t i = 0; i < VERTEX_CHANNEL_TOTAL_COUNT; i++)
 		{
 			if (nVertexChannelFlag & (1 << i))
 			{
-				vertDesc.emplace_back(nLocationCount, nBindingCount, arrFormats[VERTEX_DIMENSION[i]], nOffset);
-				nOffset += (VERTEX_DIMENSION[i] * sizeof(float));
-				nLocationCount += 1;
+				vk::VertexInputBindingDescription binding = {};
+				binding
+					.setBinding(nBindingIndex)
+					.setStride(VERTEX_DIMENSION[i] * sizeof(float))
+					.setInputRate(vk::VertexInputRate::eVertex)
+					;
+				vecInputBindDesc.push_back(binding);
+
+				vk::VertexInputAttributeDescription viabd = {};
+				viabd
+					.setBinding(nBindingIndex)
+					.setFormat(arrFormats[VERTEX_DIMENSION[i]])
+					.setOffset(0)
+					.setLocation(nBindingIndex)
+					;
+
+				vertDesc.push_back(viabd);
+
+				nBindingIndex += 1;
 			}
 		}
-
-		uint32_t nStride = nOffset;
-		vecInputBindDesc.emplace_back(0, nStride, vk::VertexInputRate::eVertex);
 	}
 
 	//void GraphicPass::RecordCommand(const RecordCommandInfo& sRecordInfo)

@@ -2,6 +2,7 @@
 #include "FenceManager.hpp"
 #include "DescriptorSetWrapper.hpp"
 #include "SemaphoreBarrier.hpp"
+#include "MeshManager.hpp"
 namespace LT {
 	struct CmdSubmitInfo {
 		std::vector<vk::Semaphore> vecSemToWait;
@@ -81,6 +82,8 @@ namespace LT {
 			uint32_t size,
 			const void* pValues
 		);
+
+		void Bind(const MeshRef& mesh);
 	};
 
 } // namspace LT

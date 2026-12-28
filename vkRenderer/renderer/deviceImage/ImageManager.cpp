@@ -154,6 +154,29 @@ namespace LT {
 		return VK_NULL_HANDLE;
 	}
 
+	void ImageManager::SetImageName(ImageID nImageID, const char* szName)
+	{
+#if LT_VK_DEBUG_EXT
+		if (!szName)
+		{
+			return;
+		}
+		vk::Image vkImage = GetNativeDeviceImage(nImageID);
+		if (!vkImage)
+		{
+			LOG_WARNING("Set Image Name. Invalid ID");
+			return;
+		}
+
+		VkDebugUtilsObjectNameInfoEXT sNameInfo = {};
+		sNameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+		sNameInfo.objectType = VK_OBJECT_TYPE_IMAGE;
+		sNameInfo.objectHandle = reinterpret_cast<uint64_t>(static_cast<VkImage>(vkImage));
+		sNameInfo.pObjectName = szName;
+		LT_SetDebugUtilsObjectName(sNameInfo);
+#endif
+	}
+
 	vk::ImageView ImageManager::GetNativeDeviceImageView(ImageID nImageID) {
 		ImageManager& instance = ImageManager::GetInstance();
 		auto iter = instance.m_mapImage.find(nImageID);

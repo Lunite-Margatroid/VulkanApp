@@ -1,6 +1,7 @@
 #include "vkRendererCommon.h"
 #include "CommandBufferWrapper.hpp"
 #include "vkContext.h"
+#include "BufferManager.h"
 
 namespace LT {
 	CommandBufferWrapper::CommandBufferWrapper()
@@ -200,5 +201,17 @@ namespace LT {
 	)
 	{
 		Front().cmdBuffer.pushConstants(layout, stageFlags, offset,size, pValues);
+	}
+	void CommandBufferWrapper::Bind(const MeshRef& mesh)
+	{
+		IMesh*pMesh = MeshManager::GetMesh(mesh.GetID());
+
+		vk::Buffer vkIndexBuffer = BufferManager::GetBuffer<IndexBuffer>(pMesh->GetIndexBufferDeviceID())->GetNativeBuffer();
+		Front().cmdBuffer.bindIndexBuffer(vkIndexBuffer, 0, vk::IndexType::eUint32);
+
+		vk::Buffer vkVertexBuffer = BufferManager::GetBuffer<VertexBuffer>(pMesh->GetVertexBufferDeviceID())->GetNativeBuffer();
+		std::vector<size_t> offsets = pMesh->GetVertexChannelOffsets();
+		std::vector<vk::Buffer> vkBuffers(offsets.size(), vkVertexBuffer);
+		Front().cmdBuffer.bindVertexBuffers(0, vkBuffers, offsets);
 	}
 }
