@@ -27,7 +27,7 @@ namespace LT {
 
 		for(int i =0; i < m_descriptorSets.size(); i++)
 		{
-			m_descriptorSets[i].Init(ShaderResourceManager::GetMtlPropDescriptorPool(), layout);
+			m_descriptorSets[i].Init(ShaderResourceManager::GetDescriptorPoolForMtlProp(), layout);
 		}
 	}
 
@@ -35,7 +35,7 @@ namespace LT {
 		vk::Device& device = vkContext::GetVkDevice();
 		for (auto& descriptorSet : m_descriptorSets)
 		{
-			descriptorSet.Destroy(ShaderResourceManager::GetMtlPropDescriptorPool());
+			descriptorSet.Destroy(ShaderResourceManager::GetDescriptorPoolForMtlProp());
 		}
 	}
 
@@ -49,31 +49,31 @@ namespace LT {
 		, m_eMtlType(eType)
 		, m_nMtlFlag(0)
 	{
-		m_mapSlots[BindingInfo(MTL_TRANS_BUFFER_BINDING_INDEX, ShaderStage::eVertexShader, ShaderResSpace::eTransBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, -1);
+		//m_mapSlots[BindingInfo(MTL_TRANS_BUFFER_BINDING_INDEX, ShaderStage::eVertexShader, ShaderResSpace::eTransBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, -1);
 	}
 
 	IMaterial::~IMaterial()
 	{}
 
-	EngineResult IMaterial::SetSlotSrc(const BindingInfo& sBindingInfo, int64_t nSrcID)
-	{
-		auto iter = m_mapSlots.find(sBindingInfo);
-		if (iter != m_mapSlots.end())
-		{
-			iter->second.nSrcID = nSrcID;
-			return EngineResult::eSuccess;
-		}
-		return EngineResult::eFailed;
-	}
+	//EngineResult IMaterial::SetSlotSrc(const BindingInfo& sBindingInfo, int64_t nSrcID)
+	//{
+	//	auto iter = m_mapSlots.find(sBindingInfo);
+	//	if (iter != m_mapSlots.end())
+	//	{
+	//		iter->second.nSrcID = nSrcID;
+	//		return EngineResult::eSuccess;
+	//	}
+	//	return EngineResult::eFailed;
+	//}
 
-	EngineResult IMaterial::SetTransBuffer(ConstBufferHandle nHandle)
-	{
-		m_mapSlots[BindingInfo(MTL_TRANS_BUFFER_BINDING_INDEX, ShaderStage::eVertexShader, ShaderResSpace::eTransBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, nHandle);
-		return EngineResult::eSuccess;
-	}
-	EngineResult IMaterial::SetLightBuffer(ConstBufferHandle nHandle)
-	{
-		m_mapSlots[BindingInfo(LIGHT_UNIFORM_BUFFER_BINDING_INDEX, ShaderStage::eFragmentShader, ShaderResSpace::eLightUniformBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, nHandle);
-		return EngineResult::eSuccess;
-	}
+	//EngineResult IMaterial::SetTransBuffer(ConstBufferHandle nHandle)
+	//{
+	//	m_mapSlots[BindingInfo(MTL_TRANS_BUFFER_BINDING_INDEX, ShaderStage::eVertexShader, ShaderResSpace::eTransBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, nHandle);
+	//	return EngineResult::eSuccess;
+	//}
+	//EngineResult IMaterial::SetLightBuffer(ConstBufferHandle nHandle)
+	//{
+	//	m_mapSlots[BindingInfo(LIGHT_UNIFORM_BUFFER_BINDING_INDEX, ShaderStage::eFragmentShader, ShaderResSpace::eLightUniformBuffer)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, nHandle);
+	//	return EngineResult::eSuccess;
+	//}
 } // namespace

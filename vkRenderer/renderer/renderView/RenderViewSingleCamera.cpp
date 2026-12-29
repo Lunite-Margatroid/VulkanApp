@@ -9,17 +9,17 @@
 namespace LT{
 	RenderViewSingleCamera::RenderViewSingleCamera()
 	{
-		for (auto& nBufferHandle : m_arrConstBufferVertTrans)
+		for (auto& nBufferHandle : m_arrViewTransBuffer)
 		{
-			nBufferHandle = ShaderResourceManager::CreateTransBufferHandle();
+			nBufferHandle = BufferManager::CreateConstBuffer(sizeof(VPMatrixBuffer), &m_VPMatBuf)->GetBufferID();
 		}
 	}
 	RenderViewSingleCamera::~RenderViewSingleCamera()
 	{
-		for (ConstBufferHandle& hBuffer : m_arrConstBufferVertTrans)
+		for (ConstBufferHandle& nBufferID : m_arrViewTransBuffer)
 		{
-			ShaderResourceManager::ReleaseTransBufferHandle(hBuffer);
-			hBuffer = INVALID_CONST_BUFFER_HANDLE;
+			BufferManager::DeleteBuffer(nBufferID);
+			nBufferID = INVALID_CONST_BUFFER_HANDLE;
 		}
 	}
 	void RenderViewSingleCamera::SetProjectionMat(const glm::mat4& matProjection)
@@ -40,9 +40,13 @@ namespace LT{
 		return &m_VPMatBuf;
 	}
 
-	ConstBufferHandle RenderViewSingleCamera::GetTransBufferHandle(FlightFrameIndex nFlightIndex) const {
-		RENDERER_ASSERT(nFlightIndex < RENDERER_DEFAULT_FLIGHT_FRAME_NUM, "Out of bound.");
-		return m_arrConstBufferVertTrans[nFlightIndex];
+	ConstBufferHandle RenderViewSingleCamera::GetViewTransBufferID(FlightFrameIndex nFlightIndex) {
+		BufferID nID = m_arrViewTransBuffer[nFlightIndex];
+		ConstBuffer* pBuffer = BufferManager::GetBuffer<ConstBuffer>(nID);
+		pBuffer->UpdateConstBuffer(&m_VPMatBuf, 0, sizeof(VPMatrixBuffer));
+		pBuffer->UpdateConstBuffer();
+		return nID;
 	}
+
 } // namespace LT
 

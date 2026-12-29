@@ -90,6 +90,71 @@ namespace LT {
 		m_pRenderView->SetProjectionMat(pCamera->GetProjectionMat());
 		m_pRenderView->SetViewMat(pCamera->GetViewMat());
 		
+		// 更新DescritporSet
+		// 更新3D Rendering Per-Frame Resource
+		{
+			BufferID n3DViewTransBufferID = m_pRenderView->GetViewTransBufferID(nFlightFrameIndex);
+
+			std::array<vk::WriteDescriptorSet, 2> writes = {};
+			std::array<vk::DescriptorBufferInfo, 2> arrayBufferInfo = {};
+			arrayBufferInfo[0]
+				.setBuffer(BufferManager::GetNativeDeviceBuffer(n3DViewTransBufferID))
+				.setOffset(0)
+				.setRange(vk::DeviceSize{sizeof(VPMatrixBuffer)})
+				;
+
+			writes[0]
+				.setBufferInfo(arrayBufferInfo[0])
+				.setDescriptorCount(1)
+				.setDstBinding(VIEW_TRANS_BUFFER_BINDING_INDEX)
+				.setDstArrayElement(0)
+				;
+
+			arrayBufferInfo[1]
+				.setBuffer(BufferManager::GetNativeDeviceBuffer(m_sLightBufferManager.GetBufferID()))
+				.setOffset(0)
+				.setRange(m_sLightBufferManager.GetLightBufferSize())
+				;
+
+			writes[1]
+				.setBufferInfo(arrayBufferInfo[1])
+				.setDescriptorCount(1)
+				.setDstBinding(LIGHT_BUFFER_BINDING_INDEX)
+				.setDstArrayElement(0)
+				;
+
+			DescriptorSetWrapper& descriptorSetForFrame = ShaderResourceManager::GetCommon3DFrameResSet(nFlightFrameIndex);
+			descriptorSetForFrame.UpdateDescriptorSets(writes);
+		}
+		// 更新2D Rendering Per-Frame Resource
+		{
+			float fWidth = static_cast<float>(sInOutFrameInfo.nWidth);
+			float fHeight = static_cast<float>(sInOutFrameInfo.nHeight);
+			float fAspect = fWidth / fHeight;
+			m_camera2D.SetWidth(static_cast<float>(fWidth));
+			m_camera2D.SetAspect(fAspect);
+			m_camera2D.SetPosition(glm::vec2(fWidth / 2, fHeight / 2));
+
+			m_renderView2D.SetOffset(-m_camera2D.GetPosition());
+			m_renderView2D.SetVPMat(m_camera2D.GetVPMat());
+
+			std::array<vk::WriteDescriptorSet, 1> writes = {};
+			vk::DescriptorBufferInfo dbi = {};
+			dbi
+				.setBuffer(BufferManager::GetNativeDeviceBuffer(m_renderView2D.GetViewTransBufferID(nFlightFrameIndex)))
+				.setOffset(1)
+				.setRange(sizeof(VPMatrixBuffer2D))
+				;
+			writes[0]
+				.setBufferInfo(dbi)
+				.setDstArrayElement(0)
+				.setDescriptorCount(1)
+				.setDstBinding(VIEW_TRANS_BUFFER_BINDING_INDEX)
+				;
+			DescriptorSetWrapper& descriptorSet = ShaderResourceManager::GetCommon2DFrameResSet(nFlightFrameIndex);
+			descriptorSet.UpdateDescriptorSets(writes);
+
+		}
 
 		// 收集RenderEntity
 		m_pView->GetRenderEntityAndLight(sInOutFrameInfo.vecEntityRender, sInOutFrameInfo.vecLightBuffer, sInOutFrameInfo.bLightDirty);

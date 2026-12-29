@@ -35,6 +35,10 @@
 // Light Manager
 #include "LightManager.hpp"
 
+// Camera and RenderView
+#include "Camera2D.hpp"
+#include "RenderViewSingleCamera2D.hpp"
+
 namespace LT {
 
 #if LT_VK_DEBUG_EXT

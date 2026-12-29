@@ -4,16 +4,13 @@
 #include "EngineCommon.h" 
 
 namespace LT {
-
-	class ConstBuffer;
-
 	class RenderViewSingleCamera : public RenderView
 	{
 	private:
 		// std130
 		VPMatrixBuffer m_VPMatBuf;
 
-		std::array<ConstBufferHandle, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrConstBufferVertTrans;
+		std::array<BufferID, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrViewTransBuffer;
 	public:
 		RenderViewSingleCamera();
 		~RenderViewSingleCamera();
@@ -31,6 +28,6 @@ namespace LT {
 		const VPMatrixBuffer* GetTransBuffer();
 
 
-		ConstBufferHandle GetTransBufferHandle(FlightFrameIndex nFlightIndex) const;
+		ConstBufferHandle GetViewTransBufferID(FlightFrameIndex nFlightIndex);
 	};
 } // namespace LT

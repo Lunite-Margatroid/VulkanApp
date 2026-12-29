@@ -14,25 +14,39 @@ namespace LT {
 
 		using TBaseMaterial = BaseMaterial<DerivedMaterial, eTypeMaterial>;
 
-		ConstBufferHandle m_nPropBufferHandle;
+		std::array<BufferID, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrPropBufferID;
+		std::unique_ptr<uint8_t[]> m_pTempBuffer;
+
 
 		BaseMaterial(MaterialID nID) :IMaterial(nID, eTypeMaterial)
 		{
-			m_nPropBufferHandle = INVALID_CONST_BUFFER_HANDLE;
+			m_pTempBuffer.reset(nullptr);
+			m_arrPropBufferID.fill(INVALID_BUFFER_ID);
 			if (GetPropBufferSize() > 0)
 			{
-				m_nPropBufferHandle = ShaderResourceManager::CreateMtlPropBufferHandle<TBaseMaterial>();
+				//m_nPropBufferHandle = ShaderResourceManager::CreateMtlPropBufferHandle<TBaseMaterial>();
+				for (BufferID& id : m_arrPropBufferID)
+				{
+					id = BufferManager::CreateConstBuffer(GetPropBufferSize(), nullptr);
+				}
+				m_pTempBuffer = std::make_unique<uint8_t[]>(GetPropBufferSize());
 			}
 			// Mtl Prop Buffer
-			m_mapSlots[BindingInfo(MTL_PROP_BINDING_INDEX, MTL_PROP_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, static_cast<int64_t>(m_nPropBufferHandle));
+			//m_mapSlots[BindingInfo(MTL_PROP_BINDING_INDEX, MTL_PROP_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, static_cast<int64_t>(m_nPropBufferHandle));
 			// Mtl Prop tex
-			for (const auto& [eProp, nBinding] : s_setImage) {
-				m_mapSlots[BindingInfo(nBinding, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eCombinedImageSampler, INVALID_IMAGE_ID);
-			}
+			//for (const auto& [eProp, nBinding] : s_setImage) {
+			//	m_mapSlots[BindingInfo(nBinding, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eCombinedImageSampler, INVALID_IMAGE_ID);
+			//}
 		}
 
 		~BaseMaterial() {
-			ShaderResourceManager::ReleaseMtlPropBufferHandle<TBaseMaterial>(m_nPropBufferHandle);
+			//ShaderResourceManager::ReleaseMtlPropBufferHandle<TBaseMaterial>(m_nPropBufferHandle);
+			for (BufferID& id : m_arrPropBufferID)
+			{
+				BufferManager::DeleteBuffer(id);
+				id = INVALID_BUFFER_ID;
+			}
+			
 		}
 
 		void RegisterStage(RenderStageType eStage) override
@@ -80,7 +94,7 @@ namespace LT {
 				}
 				ImageID nImageID = std::get<ImageID>(value);
 
-				m_mapSlots[BindingInfo(iter->second, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eCombinedImageSampler, nImageID);
+				//m_mapSlots[BindingInfo(iter->second, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eCombinedImageSampler, nImageID);
 
 				SetMtlPropTex(m_nMtlFlag, MtlPropEnum2TexIndex(eProp), nImageID != INVALID_IMAGE_ID);
 			}
@@ -93,7 +107,8 @@ namespace LT {
 				}
 
 				// 变量类型的属性
-				ShaderResourceManager::UpdateMtlPropBuffer<TBaseMaterial>(m_nPropBufferHandle, &value, s_mapMtlPropDataLayout[eProp], SizeOf(eProp));
+				//ShaderResourceManager::UpdateMtlPropBuffer<TBaseMaterial>(m_nPropBufferHandle, &value, s_mapMtlPropDataLayout[eProp], SizeOf(eProp));
+
 			}
 			return EngineResult::eSuccess;
 		}
@@ -476,7 +491,7 @@ namespace LT {
 
 			// Image
 			s_setImage.clear();
-			uint32_t imageBindingCounter = MTL_TEX_BINDING_MIN;
+			uint32_t imageBindingCounter = MTL_TEX_BINDING_INDEX_BEDIN;
 			for (MtlProp eProp : mapType2Props[MtlPropDataType::eImage])
 			{
 				s_setImage[eProp] = imageBindingCounter++;
@@ -563,12 +578,15 @@ namespace LT {
 
 	};
 
+	// 双重map [RenderStage][Flag]->RenderPass
+	// 每一个RenderPass包含一个vkPipeline对象
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	IMaterial::RenderPassMap BaseMaterial<DerivedMaterial, eTypeMaterial>::s_mapRenderPasses;
 
+	// map: 数值型属性->属性在Buffer内的offset
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	MaterialPropDataLayout BaseMaterial<DerivedMaterial, eTypeMaterial>::s_mapMtlPropDataLayout;
-
+	// map: 纹理型属性->纹理的binding index [MTL_TEX_BINDING_INDEX_BEDIN, MTL_TEX_BINDING_INDEX_BEDIN + MTL_PROP_TEX_MAX_COUNT]
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	std::map<MtlProp, uint32_t> BaseMaterial<DerivedMaterial, eTypeMaterial>::s_setImage;
 

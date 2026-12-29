@@ -14,30 +14,29 @@ namespace LT {
 	class Pipeline;
 	class PipelineShade;
 
-	struct MaterialSlot {
-		int64_t nSrcID;
-		union {
-			vk::DescriptorBufferInfo bufferInfo;
-			vk::DescriptorImageInfo imageInfo;
-		};
+	//struct MaterialSlot {
+	//	int64_t nSrcID;
+	//	union {
+	//		vk::DescriptorBufferInfo bufferInfo;
+	//		vk::DescriptorImageInfo imageInfo;
+	//	};
 
-		vk::DescriptorType eDescType;
-		// 如果是纹理 nSrcID是一个ImageID
-		// 如果是const buffer, nSrcID是一个ConstBufferHandle，由ShaderResource控制
+	//	vk::DescriptorType eDescType;
+	//	// nSrcID是一个ImageID或BufferID
 
 
-		MaterialSlot(vk::DescriptorType desc, int64_t srcID)
-			: eDescType(desc)
-			, nSrcID(srcID)
-		{
-		}
+	//	MaterialSlot(vk::DescriptorType desc, int64_t srcID)
+	//		: eDescType(desc)
+	//		, nSrcID(srcID)
+	//	{
+	//	}
 
-		MaterialSlot()
-			: eDescType(vk::DescriptorType::eUniformBuffer)
-			, nSrcID(-1)
-		{
-		}
-	};
+	//	MaterialSlot()
+	//		: eDescType(vk::DescriptorType::eUniformBuffer)
+	//		, nSrcID(-1)
+	//	{
+	//	}
+	//};
 
 	struct MaterialBindInfo {
 		RenderStageType eStage;
@@ -73,7 +72,7 @@ namespace LT {
 		// eLighting
 		// 共17位是有效的
 		RenderPassFlag m_nMtlFlag;
-		std::unordered_map<BindingInfo, MaterialSlot, BindingInfoHash> m_mapSlots;
+		//std::unordered_map<BindingInfo, MaterialSlot, BindingInfoHash> m_mapSlots;
 
 	protected:
 		IMaterial(MaterialID nID, MaterialType eType);
@@ -98,41 +97,15 @@ namespace LT {
 
 		virtual EngineResult SetMtlProp(MtlProp eProp, const MtlPropVar& value) = 0;
 
-		EngineResult SetTransBuffer(ConstBufferHandle nHandle);
-		EngineResult SetLightBuffer(ConstBufferHandle nHandle);
+		//EngineResult SetTransBuffer(ConstBufferHandle nHandle);
+		//EngineResult SetLightBuffer(ConstBufferHandle nHandle);
 		MaterialType GetMaterialType() const { return m_eMtlType; }
 
-		EngineResult SetSlotSrc(const BindingInfo& sBindingInfo, int64_t nSrcID);
+		//EngineResult SetSlotSrc(const BindingInfo& sBindingInfo, int64_t nSrcID);
 
 		MaterialID GetMaterialID()const { return m_nID; }
 
 		RenderPassFlag GetMaterialFlag() const { return m_nMtlFlag; }
 
 	};
-
-	//  ┌───────────────────────────────────┐
-	//  │      Register Material Prop       │
-	//  │     Called By MaterialManager     │
-	//  │        Init Mtl Prop Desc         │
-	//  └─────────────────┬─────────────────┘
-	//                    │
-	//                    │
-	//┌───────────────────┴────────────────────┐
-	//│  Init Material Descriptor Set Layout   │
-	//│       Called By Material Manager       │
-	//│    vk::DescritporSetLayout Created     │
-	//└───────────────────┬────────────────────┘
-	//                    │
-	//                    │
-	//                    │
-	//    ┌───────────────┴────────────────┐
-	//    │  Init Material Descritpor Set  │
-	//    │   vk::DescritporSet Created    │
-	//    └───────────────┬────────────────┘
-	//                    │
-	//                    │
-	//┌───────────────────┴─────────────────────┐
-	//│When Drawing:                            │
-	//│Init RenderPass.PipelineLayout Created.  │
-	//└─────────────────────────────────────────┘
 } // namespace LT

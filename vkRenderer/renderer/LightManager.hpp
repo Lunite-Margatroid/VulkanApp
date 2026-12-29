@@ -3,21 +3,17 @@
 #include "DescriptorSetWrapper.hpp"
 
 namespace LT {
-	constexpr uint32_t LIGHT_UNIFORM_BUFFER_BINDING_INDEX = 0;
-	constexpr uint32_t LIGHT_UNIFORM_BUFFER_DESC_SET_INDEX = 2;
-	constexpr vk::ShaderStageFlags LIGHT_UNIFORM_BUFFER_STAGE_FLAG = vk::ShaderStageFlagBits::eFragment;
-
 	// 不是一个单例
 	// ShaderResourceManager和Pipeline使用
 	class LightManager
 	{
 		friend class ShaderResourceManager;
 	private:
-		ConstBufferHandle m_nLightBuffer;
+		BufferID m_nLightBuffer;
+
+		std::array<LightUniformBuffer, LIGHT_GROUP_MAX_COUNT * LIGHT_MAX_COUNT_PER_GROUP_FORWARD> m_arrLightBuffer;
 
 		std::array<uint32_t, LIGHT_GROUP_MAX_COUNT> m_arrLightCount;
-		vk::DescriptorPool m_vkDescriptorPool;
-		DescriptorSetWrapper m_sDescritporSet;
 
 	public:
 		void ClearLightBuffer();
@@ -26,11 +22,11 @@ namespace LT {
 
 		void UpdateBufferToDevice();
 
-		DescriptorSetWrapper& GetDescriptorSetWrapper();
+		LightManager();
 
-		LightManager(vk::DescriptorPool vkDescriptorPool);
+		BufferID GetBufferID() const;
 
-		ConstBufferHandle GetBufferHandle() const;
+		size_t GetLightBufferSize() const;
 
 		~LightManager();
 	};

@@ -36,6 +36,13 @@ namespace LT {
 
 		// 灯光材质
 		MaterialRef m_refMaterialLightObj;
+
+		// 灯光信息 const buffer
+		LightManager m_sLightBufferManager;
+
+		// 暂时将2D相机放在这里
+		Camera2D m_camera2D;
+		RenderViewSingleCamera2D m_renderView2D;
 	public:
 		Renderer();
 		~Renderer();
