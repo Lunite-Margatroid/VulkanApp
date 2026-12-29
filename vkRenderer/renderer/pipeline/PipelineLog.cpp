@@ -101,7 +101,7 @@ namespace LT {
 
 		std::vector<float> vecBuffer(nCharCount * 6 * 4);
 		TexPos* pPosBuffer = reinterpret_cast<TexPos*>(vecBuffer.data());
-		TexUV* pUVBuffer = reinterpret_cast<TexUV*>(vecBuffer.data() + 6 * 2);
+		TexUV* pUVBuffer = reinterpret_cast<TexUV*>(vecBuffer.data() + 6 * 2 * nCharCount);
 
 		float cursorX = 0.f;
 		float cursorY = m_fCellHeight / 3.f;
