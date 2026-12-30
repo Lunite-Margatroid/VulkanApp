@@ -130,6 +130,7 @@ namespace LT {
 		void SetDescriptorSet(DescriptorSetWrapper* pDescriptorSet, int32_t nSetIndex);
 		void BindImage(ImageID nImage, int32_t nBindingIndex, int32_t nSetIndex, ShaderStage eSpace = ShaderStage::eFragmentShader);
 		void BindConstBuffer(ConstBufferHandle nHandle, int32_t nBindingIndex, int32_t nSetIndex, ShaderStage eSpace = ShaderStage::eVertexShader);
+		// TODO: 删掉
 		void UpdateDescriptorSet();
 		/// <summary>
 		/// 添加基于代码文件的模块

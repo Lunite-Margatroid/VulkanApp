@@ -19,8 +19,8 @@ ModelNormalMat pc_ModelMat;
 
 // (binding, set)
 // binding = 0
-// set = 0 : TransBuffer
-[[vk::binding(0, 0)]]
+// set = 1
+[[vk::binding(0, 1)]]
 ConstantBuffer<VPMatrix, Std140DataLayout> u_VPMatrix;
 
 [shader("vertex")]

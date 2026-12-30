@@ -40,11 +40,11 @@ namespace LT {
 		);
 
 
-		MaterialRegistry::ForEach(
-			[]<typename M>() {
-			ShaderResourceManager::RegisterMaterial<M>();
-		}
-		);
+		//MaterialRegistry::ForEach(
+		//	[]<typename M>() {
+		//	ShaderResourceManager::RegisterMaterial<M>();
+		//}
+		//);
 
 		
 

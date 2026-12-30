@@ -287,7 +287,9 @@ do{\
 		auto features = m_phyDevice.getFeatures2<
 			vk::PhysicalDeviceFeatures2, 
 			vk::PhysicalDeviceVulkan13Features, 
-			vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+			vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT,
+			vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT
+		>();
 
 		// 各向异性采样
 		m_bIsAnisotropySampleSupported = features.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy;

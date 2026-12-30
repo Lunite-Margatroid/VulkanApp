@@ -168,12 +168,12 @@ namespace LT {
 					
 						if (nDomension == 2)
 						{
-							sOutShaderModuleInfo.m_vecTexture2DBindingInfo.emplace_back(nBindingIndex ,static_cast<ShaderStage>(nSpace), static_cast<ShaderResSpace>(nSpace));
+							sOutShaderModuleInfo.m_vecTexture2DBindingInfo.emplace_back(nBindingIndex ,nSpace);
 						}
 					}
 					else if (pType->getKind() == slang::TypeReflection::Kind::ConstantBuffer)
 					{
-						sOutShaderModuleInfo.m_vecConstBufferBindingInfo.emplace_back(pVar->getBindingIndex(), static_cast<ShaderStage>(pVar->getBindingSpace()), static_cast<ShaderResSpace>(pVar->getBindingSpace()));
+						sOutShaderModuleInfo.m_vecConstBufferBindingInfo.emplace_back(pVar->getBindingIndex(), pVar->getBindingSpace());
 					}
 
 				}

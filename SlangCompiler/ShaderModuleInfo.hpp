@@ -39,13 +39,13 @@ namespace LT {
 	};
 
 	struct BindingInfo {
-		uint32_t nIndex;
-		ShaderStage eSpace;
+		uint32_t m_nIndex;
+		uint32_t m_nSetIndex;
 		// 该Binding所对应的Shader资源类型
 		// 默认eMtlProp：反射得到的BindingInfo无法确定资源类型，由材质侧显式指定
-		ShaderResSpace eResSpace;
-		BindingInfo(uint32_t index, ShaderStage eSpace, ShaderResSpace eResSpace) :
-			nIndex(index), eSpace(eSpace), eResSpace(eResSpace)
+		//ShaderResSpace eResSpace;
+		BindingInfo(uint32_t index, uint32_t nSetIndex/*, ShaderResSpace eResSpace*/) :
+			m_nIndex(index), m_nSetIndex(nSetIndex)/*, eResSpace(eResSpace)*/
 		{
 		}
 
@@ -54,9 +54,8 @@ namespace LT {
 
 	struct BindingInfoHash {
 		size_t operator()(const BindingInfo& bindingInfo)const {
-			uint64_t n = static_cast<uint64_t>(bindingInfo.nIndex);
-			n = (n << 16) | (static_cast<uint64_t>(bindingInfo.eSpace) & 0xFFFF);
-			n = (n << 16) | (static_cast<uint64_t>(bindingInfo.eResSpace) & 0xFFFF);
+			uint64_t n = static_cast<uint64_t>(bindingInfo.m_nIndex);
+			n = (n << 32) | (static_cast<uint64_t>(bindingInfo.m_nSetIndex));
 			return std::hash<uint64_t>{}(n);
 		}
 	};

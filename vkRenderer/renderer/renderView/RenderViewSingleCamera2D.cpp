@@ -3,6 +3,8 @@
 #include "EngineCommon.h"
 #include "RenderViewSingleCamera2D.hpp"
 #include "BufferManager.h"
+#include "vkRendererUtil.hpp"
+#include "ShaderResourceManager.hpp"
 
 namespace LT {
 	RenderViewSingleCamera2D::RenderViewSingleCamera2D()

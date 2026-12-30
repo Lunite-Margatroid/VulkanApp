@@ -135,8 +135,55 @@ namespace LT {
 		return index < g_arrMtlPropDataTypeList.size() ? g_arrMtlPropDataTypeList[index] : MtlPropDataType::eUnknown;
 	}
 
+	// 获取属性的值占用的字节数
 	constexpr size_t SizeOf(MtlProp eProp) {
 		return SizeOf(GetMtlPropDataType(eProp));
+	}
+
+	// 获取属性值在variant中的地址
+	// variant实际存储的类型必须与属性声明的类型匹配 不匹配时返回nullptr
+	// 注意. Shell/Lua传入的标量整数为int64_t Int/Bool类型属性同时接受int与int64_t
+	inline const void* GetPropValuePtr(MtlProp eProp, const MtlPropVar& val) {
+		MtlPropDataType eDataType = GetMtlPropDataType(eProp);
+		switch (eDataType)
+		{
+		case MtlPropDataType::eBool:
+		case MtlPropDataType::eInt:
+		{
+			if (const int* pValue = std::get_if<int>(&val))
+			{
+				return pValue;
+			}
+			else if (const int64_t* pValue = std::get_if<int64_t>(&val))
+			{
+				// 转换为属性实际占用的int(4字节)
+				// 转换结果存放在静态变量中 指针有效期截止到下一次调用
+				static thread_local int s_nConvertedValue = 0;
+				s_nConvertedValue = static_cast<int>(*pValue);
+				return &s_nConvertedValue;
+			}
+			return nullptr;
+		}
+		case MtlPropDataType::eInt2:
+			return std::get_if<std::array<int, 2>>(&val);
+		case MtlPropDataType::eInt3:
+			return std::get_if<std::array<int, 3>>(&val);
+		case MtlPropDataType::eInt4:
+			return std::get_if<std::array<int, 4>>(&val);
+		case MtlPropDataType::eFloat:
+			return std::get_if<float>(&val);
+		case MtlPropDataType::eFloat2:
+			return std::get_if<std::array<float, 2>>(&val);
+		case MtlPropDataType::eFloat3:
+			return std::get_if<std::array<float, 3>>(&val);
+		case MtlPropDataType::eFloat4:
+			return std::get_if<std::array<float, 4>>(&val);
+		case MtlPropDataType::eImage:
+			// 图片属性在variant中存放的是ImageID
+			return std::get_if<ImageID>(&val);
+		default:
+			return nullptr;
+		}
 	}
 
 } // namespace LT

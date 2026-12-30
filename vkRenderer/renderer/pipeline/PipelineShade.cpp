@@ -16,8 +16,8 @@ namespace LT {
 
 		// 灯光
 		// LightManager
-		m_pLightManager = ShaderResourceManager::CreateLightManager();
-		RENDERER_ASSERT(m_pLightManager, "Create Light Manager Failed.");
+		//m_pLightManager = ShaderResourceManager::CreateLightManager();
+		//RENDERER_ASSERT(m_pLightManager, "Create Light Manager Failed.");
 
 	}
 
@@ -27,7 +27,7 @@ namespace LT {
 		for (int i = 0; i < RENDERER_DEFAULT_FLIGHT_FRAME_NUM; i++) {
 			ImageManager::DeleteImage(m_vecDepthBuffer[i]);
 		}
-		m_pLightManager = nullptr;
+		//m_pLightManager = nullptr;
 	}
 
 	void PipelineShade::Resize(uint32_t nWidth, uint32_t nHeight)
@@ -65,24 +65,24 @@ namespace LT {
 		PIPELINE_SCOPE("Pipeline Shade");
 
 		// 更新Trans Buffer
-		ShaderResourceManager::UpdateTransBuffer(
-			sInOutPipelineInfo.pRenderView->GetTransBufferHandle(sInOutPipelineInfo.nFightFrameIndex), sInOutPipelineInfo.pRenderView->GetTransBuffer());
-		ShaderResourceManager::UpdateDeviceTransBuffer();
+		//ShaderResourceManager::UpdateTransBuffer(
+		//	sInOutPipelineInfo.pRenderView->GetTransBufferHandle(sInOutPipelineInfo.nFightFrameIndex), sInOutPipelineInfo.pRenderView->GetTransBuffer());
+		//ShaderResourceManager::UpdateDeviceTransBuffer();
 		// 更新Light Uniform Buffer
 
-		if (sInOutPipelineInfo.bLightDirty)
-		{
-			m_pLightManager->ClearLightBuffer();
+		//if (sInOutPipelineInfo.bLightDirty)
+		//{
+		//	m_pLightManager->ClearLightBuffer();
 
-			for (const auto& [sLightBuffer, bitsGroup] : sInOutPipelineInfo.vecLightBuffer) {
-				m_pLightManager->PushLight(bitsGroup, sLightBuffer);
-			}
+		//	for (const auto& [sLightBuffer, bitsGroup] : sInOutPipelineInfo.vecLightBuffer) {
+		//		m_pLightManager->PushLight(bitsGroup, sLightBuffer);
+		//	}
 
-			m_pLightManager->UpdateBufferToDevice();
-		}
+		//	m_pLightManager->UpdateBufferToDevice();
+		//}
 
 		// 更新Mtl Prop Buffer and Texture
-		ShaderResourceManager::UpdateDeviceMtlPropBuffer();
+		//ShaderResourceManager::UpdateDeviceMtlPropBuffer();
 
 		StageExecuteInfo sStageInfo;
 		sStageInfo.vecRenderTarget = sInOutPipelineInfo.vecRenderTargets;
@@ -109,29 +109,29 @@ namespace LT {
 		sInOutPipelineInfo.vecColorClear = sStageInfo.vecColorClear;
 	}
 
-	DescriptorSetWrapper* PipelineShade::GetLightBufferDescriptorSet()
-	{
-		if (m_pLightManager)
-		{
-			return &m_pLightManager->GetDescriptorSetWrapper();
-		}
-		else
-		{
-			return nullptr;
-		}
-	}
+	//DescriptorSetWrapper* PipelineShade::GetLightBufferDescriptorSet()
+	//{
+	//	if (m_pLightManager)
+	//	{
+	//		return &m_pLightManager->GetDescriptorSetWrapper();
+	//	}
+	//	else
+	//	{
+	//		return nullptr;
+	//	}
+	//}
 
-	ConstBufferHandle PipelineShade::GetLightBufferHandle()
-	{
-		if (m_pLightManager)
-		{
-			return m_pLightManager->GetBufferHandle();
-		}
-		else
-		{
-			return INVALID_CONST_BUFFER_HANDLE;
-		}
-	}
+	//ConstBufferHandle PipelineShade::GetLightBufferHandle()
+	//{
+	//	if (m_pLightManager)
+	//	{
+	//		return m_pLightManager->GetBufferHandle();
+	//	}
+	//	else
+	//	{
+	//		return INVALID_CONST_BUFFER_HANDLE;
+	//	}
+	//}
 
 	void PipelineShade::SetColorInType(const std::vector<PipelineIOType>& vecColorInType)
 	{

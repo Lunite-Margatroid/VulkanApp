@@ -47,8 +47,8 @@ static const int LIGHT_TYPE_AMBIENT = 5;
 // 数量与LIGHT_GROUP_MAX_COUNT / LIGHT_MAX_COUNT_PER_GROUP_FORWARD一致
 // 总大小 16×16×64 = 16KB 不超过Vulkan保证的maxUniformBufferRange最小值
 // 绑定信息需与渲染器侧一致
-static const uint LIGHT_GROUP_BINDING_SET = 2;
-static const uint LIGHT_GROUP_BINDING_INDEX = 0;
+static const uint LIGHT_GROUP_BINDING_SET = 1;
+static const uint LIGHT_GROUP_BINDING_INDEX = 1;
 static const uint LIGHT_GROUP_MAX_COUNT = 16; // 灯光组数量
 static const uint LIGHT_GROUP_LIGHT_COUNT = 16; // 每个灯光组的灯光数量
 

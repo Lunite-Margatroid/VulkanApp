@@ -85,16 +85,16 @@ namespace LT {
 			DrawBegin(sBeginInfo);
 
 			IMaterial* pMaterial = MaterialManager::GetMaterial(nMtlID);
-			if (RenderViewSingleCamera* pRenderView = dynamic_cast<RenderViewSingleCamera*>(sInOutExecuteInfo.pRenderView))
-			{
-				pMaterial->SetTransBuffer(pRenderView->GetTransBufferHandle(nFlightFrameIndex));
-			}
+			//if (RenderViewSingleCamera* pRenderView = dynamic_cast<RenderViewSingleCamera*>(sInOutExecuteInfo.pRenderView))
+			//{
+			//	pMaterial->SetTransBuffer(pRenderView->GetTransBufferHandle(nFlightFrameIndex));
+			//}
 
 			// 该材质受光照影响
-			if (HasLighting(pMaterial->GetMaterialFlag()))
-			{
-				pMaterial->SetLightBuffer(sMtlBindInfo.pPipeline->GetLightBufferHandle());
-			}
+			//if (HasLighting(pMaterial->GetMaterialFlag()))
+			//{
+			//	pMaterial->SetLightBuffer(sMtlBindInfo.pPipeline->GetLightBufferHandle());
+			//}
 
 			// 把Entity按照RenderPassFlag排序
 			std::vector<std::pair<RenderPassFlag, EntityRender*>> entities;
@@ -116,7 +116,8 @@ namespace LT {
 				if (nLastFlag != nFlag)
 				{
 					sMtlBindInfo.nFlag = nFlag;
-					// 这里会更新DescriptorSet
+					// 更新Mtl Prop Device Buffer
+					// 更新DescriptorSet
 					// UpdateDescriptorSets会被调用
 					pMaterial->BindShaderResource(sMtlBindInfo);
 

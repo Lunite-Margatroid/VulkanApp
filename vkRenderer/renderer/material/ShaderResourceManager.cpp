@@ -230,7 +230,7 @@ namespace LT {
 		{
 			vk::Device& device = vkContext::GetVkDevice();
 
-			std::array<vk::DescriptorSetLayoutBinding, 2> bindings;
+			std::array<vk::DescriptorSetLayoutBinding, 1> bindings;
 			bindings[0]
 				.setBinding(VIEW_TRANS_BUFFER_BINDING_INDEX)
 				.setDescriptorCount(1)
@@ -252,7 +252,7 @@ namespace LT {
 
 	vk::DescriptorSetLayout ShaderResourceManager::GetCommon2DRendererResSetLayout()
 	{
-		// 0 - view trans buffer 2D
+		// 0 - ascii image
 
 		ShaderResourceManager& mgr = GetInstance();
 
@@ -260,7 +260,7 @@ namespace LT {
 		{
 			vk::Device& device = vkContext::GetVkDevice();
 
-			std::array<vk::DescriptorSetLayoutBinding, 2> bindings;
+			std::array<vk::DescriptorSetLayoutBinding, 1> bindings;
 			bindings[0]
 				.setBinding(ASCII_TEX_BINDING_INDEX)
 				.setDescriptorCount(1)

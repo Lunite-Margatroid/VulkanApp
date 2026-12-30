@@ -6,7 +6,7 @@ namespace LT {
 
 		std::vector<Image2DDepthBuffer*> m_vecDepthBuffer; // 深度缓冲
 		RenderStageOpaqueForward m_cStage;
-		std::shared_ptr<LightManager> m_pLightManager;
+		//std::shared_ptr<LightManager> m_pLightManager;
 	public:
 		PipelineShade();
 		~PipelineShade();
@@ -15,8 +15,8 @@ namespace LT {
 
 		void Execute(PipelineExecuteInfo& sInOutPipelineInfo) override;
 
-		DescriptorSetWrapper* GetLightBufferDescriptorSet();
-		ConstBufferHandle GetLightBufferHandle();
+		//DescriptorSetWrapper* GetLightBufferDescriptorSet();
+		//ConstBufferHandle GetLightBufferHandle();
 
 		void SetColorInType(const std::vector<PipelineIOType>& vecColorInType) override;
 		void SetColorOutType(const std::vector<PipelineIOType>& vecColorOutType) override;

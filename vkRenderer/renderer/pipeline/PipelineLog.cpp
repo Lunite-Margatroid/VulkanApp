@@ -16,7 +16,6 @@ namespace LT {
 
 		vk::Device& device = vkContext::GetVkDevice();
 
-
 		// Init TextTable
 		std::vector<char> ascii;
 		for (char c = 32; c < 127; ++c)
@@ -50,6 +49,29 @@ namespace LT {
 		// 每行文本的高度(像素)
 		m_fCellHeight = textTable.GetCellHeight();
 
+		// 把ascii 绑定到DescriptorSet
+		{
+			std::array<vk::WriteDescriptorSet, 1> writes = {};
+			vk::DescriptorImageInfo imageInfo = {};
+			imageInfo
+				.setImageView(ImageManager::GetNativeDeviceImageView(m_nTextTable))
+				.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+				.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
+				;
+			writes[0]
+				.setImageInfo(imageInfo)
+				.setDescriptorCount(1)
+				.setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+				.setDstBinding(ASCII_TEX_BINDING_INDEX)
+				;
+
+
+			for (int i = 0; i < RENDERER_DEFAULT_FLIGHT_FRAME_NUM; ++i)
+			{
+				ShaderResourceManager::GetCommon2DRendererResSet(i).UpdateAllDescriptorSets(writes);
+			}
+		}
+
 
 		SetPrimitiveTopology(m_nLogLineFlag, vk::PrimitiveTopology::eTriangleList);
 		SetPolygonMode(m_nLogLineFlag, vk::PolygonMode::eFill);
@@ -64,9 +86,9 @@ namespace LT {
 		PushLog("Hello World!");
 		PushLog("The quick brown fox jumps over the lazy dog.");
 
-		m_stageLog.SetASCIITex(m_nTextTable);
+		//m_stageLog.SetASCIITex(m_nTextTable);
 
-		m_stageLog.UpdateCamera(m_nWidth, m_nHeight);
+		//m_stageLog.UpdateCamera(m_nWidth, m_nHeight);
 
 		logger::GetInstance().RegisterOnLog(std::bind(&PipelineLog::RenderOnLog, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3), nullptr);
 	}
@@ -205,7 +227,7 @@ namespace LT {
 		{
 			m_nWidth = nWidth;
 			m_nHeight = nHeight;
-			m_stageLog.UpdateCamera(nWidth, nHeight);
+			//m_stageLog.UpdateCamera(nWidth, nHeight);
 		}
 	}
 

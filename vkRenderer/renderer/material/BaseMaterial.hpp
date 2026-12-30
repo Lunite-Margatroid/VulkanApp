@@ -4,6 +4,7 @@
 #include "IMaterial.hpp"
 
 #include "PipelineShade.hpp"
+#include "ShaderResourceManager.hpp"
 
 namespace LT {
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
@@ -15,8 +16,12 @@ namespace LT {
 		using TBaseMaterial = BaseMaterial<DerivedMaterial, eTypeMaterial>;
 
 		std::array<BufferID, RENDERER_DEFAULT_FLIGHT_FRAME_NUM> m_arrPropBufferID;
+		// 暂存材质属性的buffer
+		// TODO: 优化掉
 		std::unique_ptr<uint8_t[]> m_pTempBuffer;
 
+		// 纹理属性的绑定信息
+		std::map<MtlProp, ImageID> m_mapTexProp;
 
 		BaseMaterial(MaterialID nID) :IMaterial(nID, eTypeMaterial)
 		{
@@ -27,10 +32,16 @@ namespace LT {
 				//m_nPropBufferHandle = ShaderResourceManager::CreateMtlPropBufferHandle<TBaseMaterial>();
 				for (BufferID& id : m_arrPropBufferID)
 				{
-					id = BufferManager::CreateConstBuffer(GetPropBufferSize(), nullptr);
+					id = BufferManager::CreateConstBuffer(GetPropBufferSize(), nullptr)->GetBufferID();
 				}
 				m_pTempBuffer = std::make_unique<uint8_t[]>(GetPropBufferSize());
 			}
+
+			for (const auto& [eProp, nBindingIndex] : s_setImage)
+			{
+				m_mapTexProp[eProp] = INVALID_IMAGE_ID;
+			}
+
 			// Mtl Prop Buffer
 			//m_mapSlots[BindingInfo(MTL_PROP_BINDING_INDEX, MTL_PROP_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eUniformBuffer, static_cast<int64_t>(m_nPropBufferHandle));
 			// Mtl Prop tex
@@ -96,7 +107,11 @@ namespace LT {
 
 				//m_mapSlots[BindingInfo(iter->second, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp)] = MaterialSlot(vk::DescriptorType::eCombinedImageSampler, nImageID);
 
+				// 更新flag
 				SetMtlPropTex(m_nMtlFlag, MtlPropEnum2TexIndex(eProp), nImageID != INVALID_IMAGE_ID);
+
+				m_mapTexProp[eProp] = nImageID;
+
 			}
 			else
 			{
@@ -108,6 +123,16 @@ namespace LT {
 
 				// 变量类型的属性
 				//ShaderResourceManager::UpdateMtlPropBuffer<TBaseMaterial>(m_nPropBufferHandle, &value, s_mapMtlPropDataLayout[eProp], SizeOf(eProp));
+				// 写入暂存缓冲
+				const void* pPropData = GetPropValuePtr(eProp, value);
+				if (pPropData)
+				{
+					memcpy(m_pTempBuffer.get() + iter->second, pPropData, SizeOf(eProp));
+				}
+				else
+				{
+					LOG_ERROR("%s. Prop Data Error", __FUNCTION__);
+				}
 
 			}
 			return EngineResult::eSuccess;
@@ -137,24 +162,24 @@ namespace LT {
 
 				InitShaderModule(pPass);
 
-				std::vector<vk::DescriptorSetLayout> vecSetLayout;
+				std::vector<vk::DescriptorSetLayout> vecSetLayout = GetContextDescriptorSetLayout(eStage);
 
 				//跟 enum ShaderResSpace 的顺序保持一致
 				//	eTransBuffer = 0,
 				//	eMtlProp = 1,
 
-				// 0 Trans Buffer
-				auto vkTransBufferSetLayout = ShaderResourceManager::GetTransBufferDescriptorSetLayout();
-				vecSetLayout.push_back(vkTransBufferSetLayout);
-				// 1 Mtl Prop
-				auto vkMtlPropDescSet = GetMtlPropDescriptorSetLayout();
-				vecSetLayout.push_back(vkMtlPropDescSet);
-				// 2 Light Uniform Buffer
-				if (bLighting)
-				{
-					vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
-					vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
-				}
+				//// 0 Trans Buffer
+				//auto vkTransBufferSetLayout = ShaderResourceManager::GetTransBufferDescriptorSetLayout();
+				//vecSetLayout.push_back(vkTransBufferSetLayout);
+				//// 1 Mtl Prop
+				//auto vkMtlPropDescSet = GetMtlPropDescriptorSetLayout();
+				//vecSetLayout.push_back(vkMtlPropDescSet);
+				//// 2 Light Uniform Buffer
+				//if (bLighting)
+				//{
+				//	vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
+				//	vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
+				//}
 
 				if (!pPass->Init(vecSetLayout))
 				{
@@ -178,58 +203,114 @@ namespace LT {
 			bool bLighting = m_nMtlFlag & static_cast<uint64_t>(RenderPassFlagBits::eLighting);
 			//BindShaderResource(sMtlBindInfo);
 			if (pPass) {
-				std::vector<DescriptorSetWrapper*> vecDescriptors{ &ShaderResourceManager::GetTransBufferDescriptorSet(nFlightFrameIndex), &s_sDescriptorSets.GetDescriptorSet(nFlightFrameIndex) };
+				std::vector<DescriptorSetWrapper*> vecDescriptors = GetContextDescriptorSet(sMtlBindInfo.eStage, nFlightFrameIndex);
 
 				if (bLighting && sMtlBindInfo.pPipeline)
 				{
-					vecDescriptors.push_back(sMtlBindInfo.pPipeline->GetLightBufferDescriptorSet());
+					//vecDescriptors.push_back(sMtlBindInfo.pPipeline->GetLightBufferDescriptorSet());
 				}
 				pPass->SetDescriptorSets(vecDescriptors);
 				if (bLighting)
 				{
-					pPass->SetDescriptorSet(&ShaderResourceManager::GetFragBuiltInDescriptorSet(nFlightFrameIndex), static_cast<uint32_t>(ShaderResSpace::eFragmentBuiltIn));
+					//pPass->SetDescriptorSet(&ShaderResourceManager::GetFragBuiltInDescriptorSet(nFlightFrameIndex), static_cast<uint32_t>(ShaderResSpace::eFragmentBuiltIn));
 				}
 
-				for (auto& [bindings, mtlSlot] : m_mapSlots) {
-
-					int32_t nSetIndex = 0;
-					switch (bindings.eResSpace)
-					{
-						case ShaderResSpace::eTransBuffer:
-						{
-							nSetIndex = 0;
-							break;
-						}
-						case ShaderResSpace::eMtlProp:
-						{
-							nSetIndex = 1;
-							break;
-						}
-						// 前向渲染的灯光
-						case ShaderResSpace::eLightUniformBuffer: {
-							nSetIndex = 2;
-							break;
-						}
-						default:
-							break;
-					}
-
-					switch (mtlSlot.eDescType) {
-						case vk::DescriptorType::eUniformBuffer:
-						{
-							pPass->BindConstBuffer(mtlSlot.nSrcID, bindings.nIndex, nSetIndex, bindings.eSpace);
-						}
-						break;
-						case vk::DescriptorType::eCombinedImageSampler:
-						{
-							pPass->BindImage(mtlSlot.nSrcID, bindings.nIndex, nSetIndex, bindings.eSpace);
-						}
-						break;
-						default:
-							break;
-					}
+				// 更新材质属性缓冲到Device
+				ConstBuffer* pBuffer = BufferManager::GetBuffer<ConstBuffer>(m_arrPropBufferID[nFlightFrameIndex]);
+				if (pBuffer)
+				{
+					pBuffer->UpdateConstBuffer(m_pTempBuffer.get(), 0, GetPropBufferSize());
+					pBuffer->UpdateConstBuffer();
 				}
-				pPass->UpdateDescriptorSet();
+				// 更新DescritporSet
+				DescriptorSetWrapper& mtlPropDescSet = s_sDescriptorSets.GetDescriptorSet(nFlightFrameIndex);
+
+				std::vector<vk::WriteDescriptorSet> writes;
+				if (GetPropBufferSize() > 0)
+				{
+					// 绑定prop buffer
+					vk::DescriptorBufferInfo bufferInfo = {};
+					bufferInfo
+						.setBuffer(BufferManager::GetNativeDeviceBuffer(m_arrPropBufferID[nFlightFrameIndex]))
+						.setOffset(0)
+						.setRange(GetPropBufferSize())
+						;
+
+					vk::WriteDescriptorSet write = {};
+					write
+						.setBufferInfo(bufferInfo)
+						.setDescriptorCount(1)
+						.setDescriptorType(vk::DescriptorType::eUniformBuffer)
+						.setDstArrayElement(0)
+						.setDstBinding(MTL_PROP_BUFFER_BINDIND_INDEX)
+						;
+					writes.push_back(std::move(write));
+				}
+
+				// 绑定Image
+				for (const auto& [eProp, nImageID] : m_mapTexProp)
+				{
+					uint32_t nBindingIndex = s_setImage[eProp];
+					vk::DescriptorImageInfo imageInfo = {};
+					imageInfo
+						.setImageView(ImageManager::GetNativeDeviceImageView(nImageID))
+						.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+						.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
+						;
+					vk::WriteDescriptorSet write = {};
+					write
+						.setImageInfo(imageInfo)
+						.setDescriptorCount(1)
+						.setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+						.setDstArrayElement(0)
+						.setDstBinding(nBindingIndex)
+						;
+					writes.push_back(std::move(write));
+
+				}
+				mtlPropDescSet.UpdateDescriptorSets(writes);
+
+
+				//for (auto& [bindings, mtlSlot] : m_mapSlots) {
+
+				//	int32_t nSetIndex = 0;
+				//	switch (bindings.eResSpace)
+				//	{
+				//		case ShaderResSpace::eTransBuffer:
+				//		{
+				//			nSetIndex = 0;
+				//			break;
+				//		}
+				//		case ShaderResSpace::eMtlProp:
+				//		{
+				//			nSetIndex = 1;
+				//			break;
+				//		}
+				//		// 前向渲染的灯光
+				//		case ShaderResSpace::eLightUniformBuffer: {
+				//			nSetIndex = 2;
+				//			break;
+				//		}
+				//		default:
+				//			break;
+				//	}
+
+				//	switch (mtlSlot.eDescType) {
+				//		case vk::DescriptorType::eUniformBuffer:
+				//		{
+				//			pPass->BindConstBuffer(mtlSlot.nSrcID, bindings.nIndex, nSetIndex, bindings.eSpace);
+				//		}
+				//		break;
+				//		case vk::DescriptorType::eCombinedImageSampler:
+				//		{
+				//			pPass->BindImage(mtlSlot.nSrcID, bindings.nIndex, nSetIndex, bindings.eSpace);
+				//		}
+				//		break;
+				//		default:
+				//			break;
+				//	}
+				//}
+				//pPass->UpdateDescriptorSet();
 			}
 
 			return;
@@ -238,59 +319,62 @@ namespace LT {
 		RenderPass* Bind(const MaterialBindInfo& sMtlBindInfo) override
 		{
 			GraphicPass* pPass = nullptr;
+			pPass = GetRenderPass(sMtlBindInfo.eStage, sMtlBindInfo.nFlag);
 
-			auto iterPasses = s_mapRenderPasses.find(sMtlBindInfo.eStage);
-			if (iterPasses == s_mapRenderPasses.end())
-			{
-				return nullptr;
-			}
-			auto& mapPass = iterPasses->second;
+			//auto iterPasses = s_mapRenderPasses.find(sMtlBindInfo.eStage);
+			//if (iterPasses == s_mapRenderPasses.end())
+			//{
+			//	return nullptr;
+			//}
+			//auto& mapPass = iterPasses->second;
 
-			RenderPassFlag nFlag = static_cast<uint64_t>(sMtlBindInfo.nFlag) & (~MTL_PROP_TEX_MASK) | static_cast<uint64_t>(m_nMtlFlag) & MTL_PROP_TEX_MASK;
-			nFlag = nFlag | m_nMtlFlag & static_cast<uint64_t>(RenderPassFlagBits::eLighting);
-			bool bLighting = m_nMtlFlag & static_cast<uint64_t>(RenderPassFlagBits::eLighting);
+			//RenderPassFlag nFlag = static_cast<uint64_t>(sMtlBindInfo.nFlag) & (~MTL_PROP_TEX_MASK) | static_cast<uint64_t>(m_nMtlFlag) & MTL_PROP_TEX_MASK;
+			//nFlag = nFlag | m_nMtlFlag & static_cast<uint64_t>(RenderPassFlagBits::eLighting);
+			//bool bLighting = m_nMtlFlag & static_cast<uint64_t>(RenderPassFlagBits::eLighting);
 
-			auto iterPass = mapPass.find(nFlag);
-			if (iterPass == mapPass.end())
-			{
-				pPass = new GraphicPass();
-				pPass->SetRenderPassFlag(nFlag);
-				// 注册的属性列表用于生成MTL_PROP_宏
-				pPass->SetMtlProps(s_vecMtlPropDataLayout);
 
-				InitShaderModule(pPass);
 
-				std::vector<vk::DescriptorSetLayout> vecSetLayout;
+			//auto iterPass = mapPass.find(nFlag);
+			//if (iterPass == mapPass.end())
+			//{
+			//	pPass = new GraphicPass();
+			//	pPass->SetRenderPassFlag(nFlag);
+			//	// 注册的属性列表用于生成MTL_PROP_宏
+			//	pPass->SetMtlProps(s_vecMtlPropDataLayout);
 
-				//跟 enum ShaderResSpace 的顺序保持一致
-				//	eTransBuffer = 0,
-				//	eMtlProp = 1,
+			//	InitShaderModule(pPass);
 
-				// 0 Trans Buffer
-				auto vkTransBufferSetLayout = ShaderResourceManager::GetTransBufferDescriptorSetLayout();
-				vecSetLayout.push_back(vkTransBufferSetLayout);
-				// 1 Mtl Prop
-				auto vkMtlPropDescSet = GetMtlPropDescriptorSetLayout();
-				vecSetLayout.push_back(vkMtlPropDescSet);
-				// 2 Light Uniform Buffer
-				if (bLighting)
-				{
-					vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
-					vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
-				}
+			//	std::vector<vk::DescriptorSetLayout> vecSetLayout;
 
-				if (!pPass->Init(vecSetLayout))
-				{
-					delete pPass;
-					pPass = nullptr;
-				}
+			//	//跟 enum ShaderResSpace 的顺序保持一致
+			//	//	eTransBuffer = 0,
+			//	//	eMtlProp = 1,
 
-				mapPass[nFlag] = pPass;
-			}
-			else
-			{
-				pPass = reinterpret_cast<GraphicPass*>(iterPass->second);
-			}
+			//	// 0 Trans Buffer
+			//	auto vkTransBufferSetLayout = ShaderResourceManager::GetTransBufferDescriptorSetLayout();
+			//	vecSetLayout.push_back(vkTransBufferSetLayout);
+			//	// 1 Mtl Prop
+			//	auto vkMtlPropDescSet = GetMtlPropDescriptorSetLayout();
+			//	vecSetLayout.push_back(vkMtlPropDescSet);
+			//	// 2 Light Uniform Buffer
+			//	if (bLighting)
+			//	{
+			//		vecSetLayout.push_back(ShaderResourceManager::GetLightBufferDescriptorSetLayout());
+			//		vecSetLayout.push_back(ShaderResourceManager::GetFragBuiltInLayout());
+			//	}
+
+			//	if (!pPass->Init(vecSetLayout))
+			//	{
+			//		delete pPass;
+			//		pPass = nullptr;
+			//	}
+
+			//	mapPass[nFlag] = pPass;
+			//}
+			//else
+			//{
+			//	pPass = reinterpret_cast<GraphicPass*>(iterPass->second);
+			//}
 
 			//BindShaderResource(sMtlBindInfo);
 			if (pPass)
@@ -332,7 +416,7 @@ namespace LT {
 
 
 				oss << "};" << std::endl
-					<< "[[vk::binding(" << MTL_PROP_BINDING_INDEX << ", " << static_cast<int>(ShaderResSpace::eMtlProp) << ")]]" << std::endl
+					<< "[[vk::binding(" << MTL_PROP_BUFFER_BINDIND_INDEX << ", " << static_cast<int>(ShaderResSpace::eMtlProp) << ")]]" << std::endl
 					<< "ConstantBuffer<MtlProps, Std140DataLayout> " << MTL_PROP_UNIFORM_NAME << "; " << std::endl;
 			}
 
@@ -372,11 +456,11 @@ namespace LT {
 		// 获取材质属性描述符的绑定索引
 		static void GetDescriptorBindings(std::vector<std::pair<vk::DescriptorType, BindingInfo>>& bindings) {
 			// Mtl Prop
-			bindings.emplace_back(vk::DescriptorType::eUniformBuffer, BindingInfo(MTL_PROP_BINDING_INDEX, MTL_PROP_BINDING_SPACE, ShaderResSpace::eMtlProp));
+			bindings.emplace_back(vk::DescriptorType::eUniformBuffer, BindingInfo(MTL_PROP_BUFFER_BINDIND_INDEX, MTL_RES_SET_INDEX));
 			// Mtl Prop Texture
 			for (const auto& [eProp, nBindingIndex] : s_setImage)
 			{
-				bindings.emplace_back(vk::DescriptorType::eCombinedImageSampler, BindingInfo(nBindingIndex, MTL_TEX_BINDING_SPACE, ShaderResSpace::eMtlProp));
+				bindings.emplace_back(vk::DescriptorType::eCombinedImageSampler, BindingInfo(nBindingIndex, MTL_RES_SET_INDEX));
 			}
 		}
 
@@ -542,9 +626,9 @@ namespace LT {
 				{
 					vk::DescriptorSetLayoutBinding dslb = {};
 					dslb
-						.setBinding(sBinding.nIndex)
+						.setBinding(sBinding.m_nIndex)
 						.setDescriptorType(eType)
-						.setStageFlags(GetShaderStageFlag(sBinding.eSpace))
+						.setStageFlags(vk::ShaderStageFlagBits::eFragment)
 						.setDescriptorCount(1)
 						;
 
@@ -572,6 +656,48 @@ namespace LT {
 			device.destroyDescriptorSetLayout(s_vkMtlPropDescriptorSetLayout);
 		}
 
+		static std::vector<vk::DescriptorSetLayout> GetContextDescriptorSetLayout(RenderStageType eRenderStage) {
+			std::vector<vk::DescriptorSetLayout> vecDescriptorSetLayout;
+			switch (eRenderStage) {
+				case RenderStageType::eOpaqueForward:
+					vecDescriptorSetLayout.reserve(3);
+					vecDescriptorSetLayout.push_back(GetMtlPropDescriptorSetLayout());
+					vecDescriptorSetLayout.push_back(ShaderResourceManager::GetCommon3DFrameResSetLayout());
+					vecDescriptorSetLayout.push_back(ShaderResourceManager::GetCommon3DRendererResSetLayout());
+					break;
+				case RenderStageType::eLog:
+					vecDescriptorSetLayout.reserve(3);
+					vecDescriptorSetLayout.push_back(VK_NULL_HANDLE);
+					vecDescriptorSetLayout.push_back(ShaderResourceManager::GetCommon2DFrameResSetLayout());
+					vecDescriptorSetLayout.push_back(ShaderResourceManager::GetCommon2DRendererResSetLayout());
+					break;
+				default:
+					break;
+			}
+			return vecDescriptorSetLayout;
+		}
+
+		static std::vector<DescriptorSetWrapper*> GetContextDescriptorSet(RenderStageType eRenderStage, FlightFrameIndex nFlightIndex) {
+			std::vector<DescriptorSetWrapper*> vecDescriptorSet;
+			switch (eRenderStage) {
+				case RenderStageType::eOpaqueForward:
+					vecDescriptorSet.reserve(3);
+					vecDescriptorSet.push_back(&s_sDescriptorSets.GetDescriptorSet(nFlightIndex));
+					vecDescriptorSet.push_back(&ShaderResourceManager::GetCommon3DFrameResSet(nFlightIndex));
+					vecDescriptorSet.push_back(&ShaderResourceManager::GetCommon3DRendererResSet(nFlightIndex));
+					break;
+				case RenderStageType::eLog:
+					vecDescriptorSet.reserve(3);
+					vecDescriptorSet.push_back(nullptr);
+					vecDescriptorSet.push_back(&ShaderResourceManager::GetCommon2DFrameResSet(nFlightIndex));
+					vecDescriptorSet.push_back(&ShaderResourceManager::GetCommon2DRendererResSet(nFlightIndex));
+					break;
+				default:
+					break;
+			}
+			return vecDescriptorSet;
+		}
+
 	public:
 		static MaterialType GetMaterialType() { return eTypeMaterial; }
 		static size_t GetPropBufferSize() { return s_nPropBufferSize; }
@@ -589,16 +715,16 @@ namespace LT {
 	// map: 纹理型属性->纹理的binding index [MTL_TEX_BINDING_INDEX_BEDIN, MTL_TEX_BINDING_INDEX_BEDIN + MTL_PROP_TEX_MAX_COUNT]
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	std::map<MtlProp, uint32_t> BaseMaterial<DerivedMaterial, eTypeMaterial>::s_setImage;
-
+	// 按照内存顺序排列的值类型的属性
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	std::vector<MtlProp> BaseMaterial<DerivedMaterial, eTypeMaterial>::s_vecMtlPropDataLayout;
-
+	// 储存值类型的属性的buffer的大小 包括padding
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	size_t BaseMaterial<DerivedMaterial, eTypeMaterial>::s_nPropBufferSize = 0;
-
+	// 材质属性的DescriptorSet
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	MtlPropDescriptorSets BaseMaterial<DerivedMaterial, eTypeMaterial>::s_sDescriptorSets;
-
+	// 材质属性的DescriptorSetLayout
 	template<typename DerivedMaterial, MaterialType eTypeMaterial>
 	vk::DescriptorSetLayout BaseMaterial<DerivedMaterial, eTypeMaterial>::s_vkMtlPropDescriptorSetLayout;
 } // namespace LT

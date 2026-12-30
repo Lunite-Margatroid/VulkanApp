@@ -355,85 +355,85 @@ namespace LT {
 
 	void GraphicPass::UpdateDescriptorSet()
 	{
-		std::vector<std::vector<vk::WriteDescriptorSet>> vecDesctWrite(m_vecDescriptorSets.size(), {});
+		//std::vector<std::vector<vk::WriteDescriptorSet>> vecDesctWrite(m_vecDescriptorSets.size(), {});
 
-		union DescriptorResrouceInfo {
-			vk::DescriptorBufferInfo bufferInfo;
-			vk::DescriptorImageInfo imageInfo;
-			DescriptorResrouceInfo() {
-				bufferInfo = vk::DescriptorBufferInfo{};
-			}
-		};
+		//union DescriptorResrouceInfo {
+		//	vk::DescriptorBufferInfo bufferInfo;
+		//	vk::DescriptorImageInfo imageInfo;
+		//	DescriptorResrouceInfo() {
+		//		bufferInfo = vk::DescriptorBufferInfo{};
+		//	}
+		//};
 
-		std::vector<DescriptorResrouceInfo> vecDescResInfo(m_mapSlots.size());
+		//std::vector<DescriptorResrouceInfo> vecDescResInfo(m_mapSlots.size());
 
-		
+		//
 
-		int32_t nDescResInfoCount = 0;
-		for (auto& [key, source] : m_mapSlots)
-		{
-			if (key.eType == vk::DescriptorType::eUniformBuffer && source == INVALID_CONST_BUFFER_HANDLE)
-				continue;
-			if (key.eType == vk::DescriptorType::eCombinedImageSampler && source == INVALID_IMAGE_ID)
-				continue;
+		//int32_t nDescResInfoCount = 0;
+		//for (auto& [key, source] : m_mapSlots)
+		//{
+		//	if (key.eType == vk::DescriptorType::eUniformBuffer && source == INVALID_CONST_BUFFER_HANDLE)
+		//		continue;
+		//	if (key.eType == vk::DescriptorType::eCombinedImageSampler && source == INVALID_IMAGE_ID)
+		//		continue;
 
-			vk::WriteDescriptorSet wds;
-			bool bInvalidSrc = true;
+		//	vk::WriteDescriptorSet wds;
+		//	bool bInvalidSrc = true;
 
-			switch (key.eType) {
-				case vk::DescriptorType::eUniformBuffer:
-				{
-					BufferBinding binding = ShaderResourceManager::GetConstBufferBinding(source);
-					Buffer* pBuffer = BufferManager::GetBuffer(binding.nBufferID);
+		//	switch (key.eType) {
+		//		case vk::DescriptorType::eUniformBuffer:
+		//		{
+		//			BufferBinding binding = ShaderResourceManager::GetConstBufferBinding(source);
+		//			Buffer* pBuffer = BufferManager::GetBuffer(binding.nBufferID);
 
-					RENDERER_ASSERT(pBuffer, "Invalid Const Buffer Handle");
-					vk::DescriptorBufferInfo& bufferInfo = vecDescResInfo[nDescResInfoCount ++].bufferInfo;
-					bufferInfo
-						.setBuffer(pBuffer->GetNativeBuffer())
-						.setOffset(binding.nOffset)
-						.setRange(binding.nSize)
-						;
-					// BufferInfo不能使用临时对象
-					wds.setPBufferInfo(&bufferInfo);
-				}
-				break;
-				case vk::DescriptorType::eCombinedImageSampler:
-				{
-					vk::DescriptorImageInfo& imageInfo = vecDescResInfo[nDescResInfoCount++].imageInfo;
-					imageInfo
-						.setImageView(ImageManager::GetNativeDeviceImageView(source))
-						.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
-						.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
-						;
-					// ImageInfo不能使用临时对象
-					wds.setPImageInfo(&imageInfo);
-				}
-				break;
-				default:
-					bInvalidSrc = false;
-					break;
-			}
+		//			RENDERER_ASSERT(pBuffer, "Invalid Const Buffer Handle");
+		//			vk::DescriptorBufferInfo& bufferInfo = vecDescResInfo[nDescResInfoCount ++].bufferInfo;
+		//			bufferInfo
+		//				.setBuffer(pBuffer->GetNativeBuffer())
+		//				.setOffset(binding.nOffset)
+		//				.setRange(binding.nSize)
+		//				;
+		//			// BufferInfo不能使用临时对象
+		//			wds.setPBufferInfo(&bufferInfo);
+		//		}
+		//		break;
+		//		case vk::DescriptorType::eCombinedImageSampler:
+		//		{
+		//			vk::DescriptorImageInfo& imageInfo = vecDescResInfo[nDescResInfoCount++].imageInfo;
+		//			imageInfo
+		//				.setImageView(ImageManager::GetNativeDeviceImageView(source))
+		//				.setSampler(SamplerManager::GetDefaultImageSampler()->GetNativeSampler())
+		//				.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+		//				;
+		//			// ImageInfo不能使用临时对象
+		//			wds.setPImageInfo(&imageInfo);
+		//		}
+		//		break;
+		//		default:
+		//			bInvalidSrc = false;
+		//			break;
+		//	}
 
-			if (bInvalidSrc)
-			{
-				wds
-					.setDstBinding(key.nBindingIndex)
-					.setDstArrayElement(0)
-					.setDescriptorCount(1)
-					.setDescriptorType(key.eType)
-					;
+		//	if (bInvalidSrc)
+		//	{
+		//		wds
+		//			.setDstBinding(key.nBindingIndex)
+		//			.setDstArrayElement(0)
+		//			.setDescriptorCount(1)
+		//			.setDescriptorType(key.eType)
+		//			;
 
-				vecDesctWrite[key.nSetIndex].push_back(std::move(wds));
-			}
-		}
+		//		vecDesctWrite[key.nSetIndex].push_back(std::move(wds));
+		//	}
+		//}
 
-		for (int i = 0; i < m_vecDescriptorSets.size(); ++i)
-		{
-			if (vecDesctWrite[i].size() > 0)
-			{
-				m_vecDescriptorSets[i]->UpdateDescriptorSets(vecDesctWrite[i]);
-			}
-		}
+		//for (int i = 0; i < m_vecDescriptorSets.size(); ++i)
+		//{
+		//	if (vecDesctWrite[i].size() > 0)
+		//	{
+		//		m_vecDescriptorSets[i]->UpdateDescriptorSets(vecDesctWrite[i]);
+		//	}
+		//}
 	}
 
 	void GraphicPass::AddShaderModule(const char* strShaderModule, const std::vector<std::string>& vecDepMod)

@@ -108,6 +108,7 @@ namespace LT {
 				.setDescriptorCount(1)
 				.setDstBinding(VIEW_TRANS_BUFFER_BINDING_INDEX)
 				.setDstArrayElement(0)
+				.setDescriptorType(vk::DescriptorType::eUniformBuffer)
 				;
 
 			arrayBufferInfo[1]
@@ -121,6 +122,7 @@ namespace LT {
 				.setDescriptorCount(1)
 				.setDstBinding(LIGHT_BUFFER_BINDING_INDEX)
 				.setDstArrayElement(0)
+				.setDescriptorType(vk::DescriptorType::eUniformBuffer)
 				;
 
 			DescriptorSetWrapper& descriptorSetForFrame = ShaderResourceManager::GetCommon3DFrameResSet(nFlightFrameIndex);
@@ -142,7 +144,7 @@ namespace LT {
 			vk::DescriptorBufferInfo dbi = {};
 			dbi
 				.setBuffer(BufferManager::GetNativeDeviceBuffer(m_renderView2D.GetViewTransBufferID(nFlightFrameIndex)))
-				.setOffset(1)
+				.setOffset(0)
 				.setRange(sizeof(VPMatrixBuffer2D))
 				;
 			writes[0]
@@ -150,6 +152,7 @@ namespace LT {
 				.setDstArrayElement(0)
 				.setDescriptorCount(1)
 				.setDstBinding(VIEW_TRANS_BUFFER_BINDING_INDEX)
+				.setDescriptorType(vk::DescriptorType::eUniformBuffer)
 				;
 			DescriptorSetWrapper& descriptorSet = ShaderResourceManager::GetCommon2DFrameResSet(nFlightFrameIndex);
 			descriptorSet.UpdateDescriptorSets(writes);

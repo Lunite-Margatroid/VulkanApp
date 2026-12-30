@@ -1,6 +1,6 @@
 #include "CommonVertexOutput.slang"
 
-[[vk::binding(1, 0)]]
+[[vk::binding(0, 1)]]
 Sampler2D TexASCII;
 
 [shader("fragment")]
