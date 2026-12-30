@@ -126,7 +126,7 @@ namespace LT {
 				;
 
 			DescriptorSetWrapper& descriptorSetForFrame = ShaderResourceManager::GetCommon3DFrameResSet(nFlightFrameIndex);
-			descriptorSetForFrame.UpdateDescriptorSets(writes);
+			descriptorSetForFrame.UpdateAllDescriptorSets(writes);
 		}
 		// 更新2D Rendering Per-Frame Resource
 		{

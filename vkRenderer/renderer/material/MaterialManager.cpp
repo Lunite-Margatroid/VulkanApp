@@ -65,7 +65,8 @@ namespace LT {
 			mapDescriptorCount[eType] += 1;
 		}
 
-		ShaderResourceManager::CreateDescriptorPool(mapDescriptorCount);
+		// ShaderResourceManager::CreateDescriptorPool(mapDescriptorCount);
+		ShaderResourceManager::GetInstance().InitMtlPropDescriptorSetPool(mapDescriptorCount);
 
 		// 为Material Prop 创建DescriptorSet
 		MaterialRegistry::ForEach(

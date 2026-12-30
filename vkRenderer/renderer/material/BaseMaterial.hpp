@@ -250,6 +250,9 @@ namespace LT {
 				// 绑定Image
 				for (const auto& [eProp, nImageID] : m_mapTexProp)
 				{
+					if (nImageID == INVALID_IMAGE_ID)
+						continue;
+					
 					uint32_t nBindingIndex = s_setImage[eProp];
 					vk::DescriptorImageInfo imageInfo = {};
 					imageInfo
@@ -416,7 +419,7 @@ namespace LT {
 
 
 				oss << "};" << std::endl
-					<< "[[vk::binding(" << MTL_PROP_BUFFER_BINDIND_INDEX << ", " << static_cast<int>(ShaderResSpace::eMtlProp) << ")]]" << std::endl
+					<< "[[vk::binding(" << MTL_PROP_BUFFER_BINDIND_INDEX << ", " << MTL_RES_SET_INDEX << ")]]" << std::endl
 					<< "ConstantBuffer<MtlProps, Std140DataLayout> " << MTL_PROP_UNIFORM_NAME << "; " << std::endl;
 			}
 
@@ -424,7 +427,7 @@ namespace LT {
 			{
 				if (HasMtlPropTex(nTexDefFlag, MtlPropEnum2TexIndex(eProp)))
 				{
-					oss << "[[vk::binding(" << bindingIndex << ", " << static_cast<int>(ShaderResSpace::eMtlProp) << ")]]" << std::endl
+					oss << "[[vk::binding(" << bindingIndex << ", " << MTL_RES_SET_INDEX << ")]]" << std::endl
 						<< "Sampler2D " << ToString(eProp) << ";" << std::endl;
 				}
 			}

@@ -12,14 +12,14 @@ namespace LT {
 		eVertAndFragShader = eVertexShader | eFragmentShader,
 	};
 
-	enum class ShaderResSpace : int16_t {
-		eTransBuffer = 0,
-		eMtlProp = 1,
-		eLightUniformBuffer = 2,
-		eFragmentBuiltIn = 3,
-		eVertexBuiltIn = 4,
-		ShaderResSpaceCount
-	};
+	//enum class ShaderResSpace : int16_t {
+	//	eTransBuffer = 0,
+	//	eMtlProp = 1,
+	//	eLightUniformBuffer = 2,
+	//	eFragmentBuiltIn = 3,
+	//	eVertexBuiltIn = 4,
+	//	ShaderResSpaceCount
+	//};
 
 	enum class ShaderSrcType {
 		eSrcCode,

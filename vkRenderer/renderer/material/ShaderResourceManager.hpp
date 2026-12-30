@@ -30,11 +30,14 @@ namespace LT {
 	constexpr uint32_t PHONG_LTC_MAT_BUFFER_BINDING_INDEX = 0u;
 
 
+	constexpr uint32_t LTC_BUFFER_WIDTH = 128u;
+	constexpr uint32_t LTC_BUFFER_HEIGHT = 128u;
+
 	// 材质Shader资源管理器 单例
 	// 管理材质的Shader资源（const buffer等）
 	class ShaderResourceManager {
 	private:
-		ImageID m_nGGXLTCBuffer = INVALID_IMAGE_ID;
+		ImageID m_nPhongLTCBuffer = INVALID_IMAGE_ID;
 
 		// ----------------------------------------------------------------
 
@@ -73,6 +76,10 @@ namespace LT {
 		ShaderResourceManager(ShaderResourceManager&&) = delete;
 
 
+		void InitMtlPropDescriptorSetPool(const std::map<vk::DescriptorType, uint32_t>& mapDescriptorCount);
+		void InitFrameResDescriptorSetPool();
+		void InitRendererResDescriptorSetPool();
+
 		// -------------- static ------------------
 	private:
 		static ShaderResourceManager* s_pInstance;
@@ -82,7 +89,7 @@ namespace LT {
 		static ShaderResourceManager& GetInstance();
 
 		// 传入的是材质属性所用的Decriptor的统计
-		static void CreateDescriptorPool(const std::map<vk::DescriptorType, uint32_t>& mapDescriptorCount);
+		//static void CreateDescriptorPool(const std::map<vk::DescriptorType, uint32_t>& mapDescriptorCount);
 
 		// Getter - Descriptor Set Layout
 		static vk::DescriptorSetLayout GetCommon3DFrameResSetLayout();

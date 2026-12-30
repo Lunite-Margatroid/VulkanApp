@@ -10,7 +10,7 @@
 static const float BRDF_PI = 3.14159265358979;
 
 static const uint LTC_BUFFER_BINDING_INDEX = 0;
-static const uint LTC_BUFFER_BINDING_SET = 3;
+static const uint LTC_BUFFER_BINDING_SET = 2;
 [[vk::binding(LTC_BUFFER_BINDING_INDEX, LTC_BUFFER_BINDING_SET)]]
 Sampler2D t_LTCBuffer;
 
