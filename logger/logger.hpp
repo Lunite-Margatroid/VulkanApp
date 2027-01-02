@@ -7,6 +7,8 @@
 #include <functional>
 #include <string_view>
 #include <cstdio>
+#include <cstdarg>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 
@@ -32,15 +34,115 @@
 		}while(false)
 #define PRINT_FILE_LINE() printf("[file: %s, line: %d]", __FILE__, __LINE__)
 
+namespace LT {
+    namespace logger_detail {
+
+        // 日志格式化的栈缓冲大小(字节, 含结尾 '\0')
+        // 绝大多数日志在这个长度内完成格式化, 不触发堆分配
+        inline constexpr size_t LOG_STACK_BUFFER_SIZE = 256;
+        inline constexpr size_t LOG_WITH_FILE_STACK_BUFFER_SIZE = 512;
+
+        // 格式化核心: 将 args 按 printf 规则格式化到 strStack 中 nPrefixLen 字节前缀之后
+        // 放得下: 直接返回指向栈缓冲的视图, 仅一次 vsnprintf, 无堆分配(快速路径)
+        // 放不下: 按所需长度在 strHeap 上动态分配并重新格式化, 长度不设上限
+        // 返回的 string_view 仅在 strStack / strHeap 生命周期内有效
+        inline std::string_view FormatLogV(
+            char* strStack, size_t nStackSize, size_t nPrefixLen,
+            std::string& strHeap, const char* strFormat, va_list args)
+        {
+            const size_t nRemain = nStackSize - nPrefixLen;
+            // 先复制一份参数: 栈缓冲放不下时需要同一份参数重新格式化
+            va_list argsRetry;
+            va_copy(argsRetry, args);
+
+            // 快速路径: 一次 vsnprintf 写入栈缓冲(返回应写入的字符数, 不含 '\0')
+            const int nLen = vsnprintf(strStack + nPrefixLen, nRemain, strFormat, args);
+            if (nLen >= 0 && static_cast<size_t>(nLen) < nRemain)
+            {
+                va_end(argsRetry);
+                return std::string_view(strStack, nPrefixLen + static_cast<size_t>(nLen));
+            }
+
+            // 超长路径: 符合 C99 的 vsnprintf 截断时已返回完整长度, 直接按该长度分配
+            // 返回负值(格式化失败)时再用 nullptr 查询一次所需长度
+            int nNeed = nLen;
+            if (nNeed < 0)
+            {
+                va_list argsQuery;
+                va_copy(argsQuery, argsRetry);
+                nNeed = vsnprintf(nullptr, 0, strFormat, argsQuery);
+                va_end(argsQuery);
+            }
+            if (nNeed <= 0)
+            {
+                va_end(argsRetry);
+                return std::string_view();
+            }
+
+            const size_t nTotal = nPrefixLen + static_cast<size_t>(nNeed);
+            // +1 用于写入结尾 '\0', 格式化完成后截掉
+            strHeap.resize(nTotal + 1);
+            if (nPrefixLen > 0)
+            {
+                std::memcpy(strHeap.data(), strStack, nPrefixLen);
+            }
+            vsnprintf(strHeap.data() + nPrefixLen, static_cast<size_t>(nNeed) + 1, strFormat, argsRetry);
+            va_end(argsRetry);
+            strHeap.resize(nTotal);
+            return strHeap;
+        }
+
+        // 动态长度格式化: 用法与 snprintf 相同(结果不写入调用方缓冲), 但长度不设上限
+        // 返回的 string_view 指向 strStack 或 strHeap, 调用后需保证二者存活
+#if defined(__GNUC__) || defined(__clang__)
+        __attribute__((format(printf, 4, 5)))
+#endif
+        inline std::string_view FormatLog(
+            char* strStack, size_t nStackSize, std::string& strHeap,
+            const char* strFormat, ...)
+        {
+            va_list args;
+            va_start(args, strFormat);
+            std::string_view strResult = FormatLogV(strStack, nStackSize, 0, strHeap, strFormat, args);
+            va_end(args);
+            return strResult;
+        }
+
+        // 同上, 但在消息前追加 "[file: %s, line: %d] " 前缀
+#if defined(__GNUC__) || defined(__clang__)
+        __attribute__((format(printf, 6, 7)))
+#endif
+        inline std::string_view FormatLogWithFileLine(
+            char* strStack, size_t nStackSize, std::string& strHeap,
+            const char* strFile, int nLine, const char* strFormat, ...)
+        {
+            const int nPrefixLen = snprintf(strStack, nStackSize, "[file: %s, line: %d] ", strFile, nLine);
+            // 前缀放不进栈缓冲(几乎不可能)时退化为只格式化消息
+            const size_t nPrefix = (nPrefixLen > 0 && static_cast<size_t>(nPrefixLen) < nStackSize)
+                ? static_cast<size_t>(nPrefixLen) : 0;
+
+            va_list args;
+            va_start(args, strFormat);
+            std::string_view strResult = FormatLogV(strStack, nStackSize, nPrefix, strHeap, strFormat, args);
+            va_end(args);
+            return strResult;
+        }
+
+    } // namespace logger_detail
+} // namespace LT
+
 
 
 // 日志宏 格式化为字符串后通过class logger转发
 // 已注册回调时交给回调 未注册时由logger输出到标准输出
 // 用法与printf一致
+// 长度不设上限: 短日志在栈缓冲上完成格式化(无堆分配), 超长时自动堆分配所需长度
 #define LT_LOG_IMPL(strLoggerFunc, ...) do{ \
-		char strLogBuf[256];\
-		snprintf(strLogBuf, sizeof(strLogBuf), __VA_ARGS__);\
-		LT::logger::strLoggerFunc(strLogBuf);\
+		char strLogStackBuf[LT::logger_detail::LOG_STACK_BUFFER_SIZE];\
+		std::string strLogHeapBuf;\
+		std::string_view strLogView = LT::logger_detail::FormatLog(\
+			strLogStackBuf, sizeof(strLogStackBuf), strLogHeapBuf, __VA_ARGS__);\
+		LT::logger::strLoggerFunc(strLogView);\
 	}while(false)
 
 #if LOG_LEVEL <= LOG_LEVEL_TRACING
@@ -65,13 +167,11 @@
 #define LOG_ERROR(...) LT_LOG_IMPL(LogError, __VA_ARGS__)
 // 附带文件名和行号
 #define LOG_ERROR_WITH_FILE(...) do{ \
-		char strLogBuf[512];\
-		int nPrefixLen = snprintf(strLogBuf, sizeof(strLogBuf), "[file: %s, line: %d] ", __FILE__, __LINE__);\
-		if (nPrefixLen > 0 && static_cast<size_t>(nPrefixLen) < sizeof(strLogBuf))\
-		{\
-			snprintf(strLogBuf + nPrefixLen, sizeof(strLogBuf) - static_cast<size_t>(nPrefixLen), __VA_ARGS__);\
-		}\
-		LT::logger::LogError(strLogBuf);\
+		char strLogStackBuf[LT::logger_detail::LOG_WITH_FILE_STACK_BUFFER_SIZE];\
+		std::string strLogHeapBuf;\
+		std::string_view strLogView = LT::logger_detail::FormatLogWithFileLine(\
+			strLogStackBuf, sizeof(strLogStackBuf), strLogHeapBuf, __FILE__, __LINE__, __VA_ARGS__);\
+		LT::logger::LogError(strLogView);\
 	}while(false)
 #else
 #define LOG_ERROR(...)
@@ -84,11 +184,12 @@
         {\
             LOG("[ASSERT_FAILED]"); \
             PRINT_FILE_LINE();\
-            char msgBuf[192];\
-            sprintf(msgBuf, __VA_ARGS__);\
-            printf(msgBuf);\
-            printf("\n");\
-            throw LT::ExceptionAssert(msgBuf);\
+            char strMsgStackBuf[LT::logger_detail::LOG_STACK_BUFFER_SIZE];\
+            std::string strMsgHeapBuf;\
+            std::string strMsgView = std::string(LT::logger_detail::FormatLog(\
+                strMsgStackBuf, sizeof(strMsgStackBuf), strMsgHeapBuf, __VA_ARGS__));\
+            printf("%s\n", strMsgView.c_str());\
+            throw LT::ExceptionAssert(strMsgView);\
     }}\
 while(false)
 
